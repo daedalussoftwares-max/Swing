@@ -3,7 +3,7 @@
  */
 import * as Keychain from 'react-native-keychain';
 
-const SERVICE = 'com.rahulsaw.swing';
+const SERVICE = 'com.daedalus.swing';
 
 export async function getItemAsync(key: string): Promise<string | null> {
   const creds = await Keychain.getGenericPassword({ service: `${SERVICE}.${key}` });

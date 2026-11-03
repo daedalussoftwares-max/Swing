@@ -22,6 +22,7 @@ import {
 } from '@/lib/push/firebase';
 import { pushTargetFromData, type PushTarget } from '@/lib/push/navigate';
 import { navigationRef } from '@/lib/router';
+import { getLogger } from '@/lib/logger';
 
 const AUTH_ROUTES = new Set(['Splash', 'Signup', 'Signin', 'ProfileSetup']);
 
@@ -71,8 +72,7 @@ async function registerToken(token: string) {
 }
 
 function log(msg: string, e?: unknown) {
-  if (!__DEV__) return;
-  console.info(`[push] ${msg}${e ? `: ${(e as Error)?.message ?? e}` : ''}`);
+  getLogger('push').info(msg, e ? { err: (e as Error)?.message ?? String(e) } : undefined);
 }
 
 export function PushBootstrap() {
@@ -140,6 +140,8 @@ export function PushBootstrap() {
         navigationRef.navigate('Chat', target.params);
       } else if (target.name === 'PlaneDetail') {
         navigationRef.navigate('PlaneDetail', target.params);
+      } else if (target.name === 'Send') {
+        navigationRef.navigate('Main', { screen: 'Send' });
       } else {
         navigationRef.navigate('Notifications');
       }

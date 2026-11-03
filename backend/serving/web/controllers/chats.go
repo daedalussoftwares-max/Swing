@@ -147,7 +147,8 @@ func SendChatMessage(w http.ResponseWriter, r *http.Request) {
 		writeChatServiceError(w, r, "chats.send", err)
 		return
 	}
-	logx.Info(
+	logx.InfoCtx(
+		r.Context(),
 		"chat message sent",
 		"chat_id", chatID.String(),
 		"message_id", msg.ID.String(),
@@ -525,7 +526,7 @@ func writeChatServiceError(w http.ResponseWriter, r *http.Request, op string, er
 	case errors.Is(err, chats.ErrEditNotAllowed), errors.Is(err, chats.ErrDeleteNotAllowed):
 		httpx.Error(w, r, http.StatusForbidden, "FORBIDDEN", "Not allowed.")
 	default:
-		logx.Error("chats handler error", err, append(logx.RequestAttrs(r), "op", op)...)
+		logx.ErrorCtx(r.Context(), "chats handler error", err, append(logx.RequestAttrs(r), "op", op)...)
 		httpx.Error(w, r, http.StatusInternalServerError, "INTERNAL", "Something went wrong. Try again.")
 	}
 }

@@ -40,7 +40,7 @@ import { BlockingLoader } from '@/components/blocking-loader';
 import { HashtagEditor } from '@/components/hashtag-editor';
 import { ImageViewerModal } from '@/components/image-viewer-modal';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import type { ProfilePatchBody } from '@/lib/api/auth-types';
 import { humanizeAuthError, useAuth } from '@/lib/auth-context';
@@ -251,38 +251,56 @@ export default function EditProfileScreen() {
     );
   };
 
+  const pageBg = scheme === 'dark' ? c.background : c.surfaceAlt;
+
   return (
     <SafeAreaView
       edges={['top']}
-      style={[styles.root, { backgroundColor: c.background }]}
+      style={[styles.root, { backgroundColor: pageBg }]}
     >
       <KeyboardAvoidingView
         style={styles.fill}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {/* Header */}
-        <View style={[styles.header, { borderBottomColor: c.border }]}>
-          <Pressable onPress={handleCancel} hitSlop={10} disabled={saving}>
-            <ThemedText style={[styles.headerAction, { color: c.text }]}>
+        <View
+          style={[
+            styles.header,
+            { borderBottomColor: c.border, backgroundColor: c.surface },
+          ]}
+        >
+          <Pressable
+            onPress={handleCancel}
+            hitSlop={10}
+            disabled={saving}
+            style={({ pressed }) => [
+              styles.headerSide,
+              pressed && { opacity: PRESSED_OPACITY },
+            ]}
+          >
+            <ThemedText variant="body" style={{ color: c.tint }}>
               Cancel
             </ThemedText>
           </Pressable>
-          <ThemedText style={styles.title}>Edit profile</ThemedText>
+          <ThemedText variant="headline" style={styles.title}>
+            Edit Profile
+          </ThemedText>
           <Pressable
             onPress={handleSave}
             hitSlop={10}
             disabled={!dirty || saving}
-            style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+            style={({ pressed }) => [
+              styles.headerSide,
+              styles.headerSideRight,
+              pressed && { opacity: PRESSED_OPACITY },
+            ]}
           >
             {saving ? (
               <ActivityIndicator size="small" color={c.tint} />
             ) : (
               <ThemedText
-                style={[
-                  styles.headerAction,
-                  styles.saveText,
-                  { color: dirty ? c.tint : c.textSubtle },
-                ]}
+                variant="headline"
+                style={{ color: dirty ? c.tint : c.textSubtle }}
               >
                 Save
               </ThemedText>
@@ -305,9 +323,13 @@ export default function EditProfileScreen() {
               onPress={handleChangeAvatar}
               onLongPress={handleAvatarLongPress}
             />
-            <Pressable onPress={handleChangeAvatar} hitSlop={10}>
-              <ThemedText style={[styles.changePhoto, { color: c.tint }]}>
-                Change profile photo
+            <Pressable
+              onPress={handleChangeAvatar}
+              hitSlop={10}
+              style={({ pressed }) => pressed && { opacity: PRESSED_OPACITY }}
+            >
+              <ThemedText variant="subheadline" style={[styles.changePhoto, { color: c.tint }]}>
+                Edit photo
               </ThemedText>
             </Pressable>
           </View>
@@ -363,6 +385,7 @@ export default function EditProfileScreen() {
                   : 'Add a few interests'
               }
               onPress={() => setShowHashtagEditor(true)}
+              last
             />
           </Section>
 
@@ -386,6 +409,7 @@ export default function EditProfileScreen() {
               label="Detect location"
               onPress={handleDetectLocation}
               chevron
+              last
             />
           </Section>
 
@@ -412,6 +436,7 @@ export default function EditProfileScreen() {
               valuePreview="••••••••"
               onPress={handleChangePassword}
               chevron
+              last
             />
           </Section>
         </ScrollView>
@@ -448,16 +473,18 @@ export default function EditProfileScreen() {
                   <View
                     style={[
                       styles.dobSheet,
-                      { backgroundColor: c.surface, borderColor: c.border },
+                      { backgroundColor: c.surface },
                     ]}
                   >
                     <View style={styles.dobHeader}>
                       <Pressable onPress={cancelDob} hitSlop={8}>
-                        <ThemedText style={{ color: c.textMuted }}>Cancel</ThemedText>
+                        <ThemedText variant="body" style={{ color: c.tint }}>
+                          Cancel
+                        </ThemedText>
                       </Pressable>
-                      <ThemedText style={styles.dobTitle}>Date of birth</ThemedText>
+                      <ThemedText variant="headline">Date of Birth</ThemedText>
                       <Pressable onPress={confirmDob} hitSlop={8}>
-                        <ThemedText style={{ color: c.tint, fontWeight: '700' }}>
+                        <ThemedText variant="headline" style={{ color: c.tint }}>
                           Done
                         </ThemedText>
                       </Pressable>
@@ -551,15 +578,13 @@ function Section({
   const c = Colors[scheme];
   return (
     <View style={styles.section}>
-      <ThemedText style={[styles.sectionTitle, { color: c.textMuted }]}>
-        {title.toUpperCase()}
-      </ThemedText>
-      <View
-        style={[
-          styles.sectionCard,
-          { backgroundColor: c.surface, borderColor: c.border },
-        ]}
+      <ThemedText
+        variant="footnote"
+        style={[styles.sectionTitle, { color: c.textMuted }]}
       >
+        {title}
+      </ThemedText>
+      <View style={[styles.sectionCard, { backgroundColor: c.surface }]}>
         {children}
       </View>
     </View>
@@ -574,6 +599,7 @@ function Field({
   multiline,
   keyboardType,
   autoCapitalize,
+  last,
 }: {
   label: string;
   value: string;
@@ -582,28 +608,37 @@ function Field({
   multiline?: boolean;
   keyboardType?: 'default' | 'number-pad' | 'phone-pad' | 'email-address';
   autoCapitalize?: 'none' | 'words' | 'sentences';
+  last?: boolean;
 }) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
   return (
-    <View style={[styles.fieldRow, { borderBottomColor: c.border }]}>
-      <ThemedText style={[styles.fieldLabel, { color: c.textMuted }]}>
-        {label}
-      </ThemedText>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={c.textSubtle}
-        multiline={multiline}
-        keyboardType={keyboardType}
-        autoCapitalize={autoCapitalize}
+    <View style={styles.fieldRow}>
+      <View
         style={[
-          styles.fieldInput,
-          { color: c.text },
-          multiline && { minHeight: 40 },
+          styles.fieldBody,
+          !last && styles.fieldSeparator,
+          !last && { borderBottomColor: c.border },
         ]}
-      />
+      >
+        <ThemedText variant="body" style={styles.fieldLabel}>
+          {label}
+        </ThemedText>
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={c.textSubtle}
+          multiline={multiline}
+          keyboardType={keyboardType}
+          autoCapitalize={autoCapitalize}
+          style={[
+            styles.fieldInput,
+            { color: c.text },
+            multiline && { minHeight: 40 },
+          ]}
+        />
+      </View>
     </View>
   );
 }
@@ -614,12 +649,14 @@ function RowAction({
   valuePreview,
   onPress,
   chevron,
+  last,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   valuePreview?: string;
   onPress: () => void;
   chevron?: boolean;
+  last?: boolean;
 }) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
@@ -628,25 +665,35 @@ function RowAction({
       onPress={onPress}
       style={({ pressed }) => [
         styles.fieldRow,
-        { borderBottomColor: c.border },
         pressed && { backgroundColor: c.surfaceAlt },
       ]}
     >
-      <Ionicons name={icon} size={18} color={c.text} />
-      <ThemedText style={[styles.fieldLabel, { color: c.text, marginLeft: 6 }]}>
-        {label}
-      </ThemedText>
-      {valuePreview ? (
-        <ThemedText
-          style={[styles.fieldValuePreview, { color: c.textMuted }]}
-          numberOfLines={1}
-        >
-          {valuePreview}
+      <View
+        style={[
+          styles.fieldBody,
+          !last && styles.fieldSeparator,
+          !last && { borderBottomColor: c.border },
+        ]}
+      >
+        <Ionicons name={icon} size={20} color={c.tint} style={styles.rowIcon} />
+        <ThemedText variant="body" numberOfLines={1} style={styles.actionLabel}>
+          {label}
         </ThemedText>
-      ) : null}
-      {chevron || valuePreview ? (
-        <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
-      ) : null}
+        {valuePreview ? (
+          <ThemedText
+            variant="body"
+            style={[styles.fieldValuePreview, { color: c.textMuted }]}
+            numberOfLines={1}
+          >
+            {valuePreview}
+          </ThemedText>
+        ) : (
+          <View style={styles.flex} />
+        )}
+        {chevron || valuePreview ? (
+          <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -687,23 +734,32 @@ function CountryPicker({
             <View
               style={[
                 styles.pickerSheet,
-                { backgroundColor: c.surface, borderColor: c.border },
+                { backgroundColor: c.surface },
               ]}
             >
               <View
                 style={[styles.handle, { backgroundColor: c.borderStrong }]}
               />
               <View style={styles.pickerHeader}>
-                <ThemedText style={styles.pickerTitle}>Select country</ThemedText>
-                <Pressable hitSlop={8} onPress={onClose}>
-                  <Ionicons name="close" size={22} color={c.text} />
+                <ThemedText variant="headline">Select Country</ThemedText>
+                <Pressable
+                  hitSlop={8}
+                  onPress={onClose}
+                  accessibilityLabel="Close"
+                  style={({ pressed }) => [
+                    styles.closeBtn,
+                    { backgroundColor: c.surfaceAlt },
+                    pressed && { opacity: PRESSED_OPACITY },
+                  ]}
+                >
+                  <Ionicons name="close" size={16} color={c.textMuted} />
                 </Pressable>
               </View>
 
               <View
                 style={[
                   styles.searchBox,
-                  { backgroundColor: c.surfaceAlt, borderColor: c.border },
+                  { backgroundColor: c.surfaceAlt },
                 ]}
               >
                 <Ionicons name="search" size={16} color={c.textMuted} />
@@ -728,11 +784,10 @@ function CountryPicker({
                       onPress={() => onSelect(item)}
                       style={({ pressed }) => [
                         styles.countryRow,
-                        { borderBottomColor: c.border },
                         (pressed || active) && { backgroundColor: c.surfaceAlt },
                       ]}
                     >
-                      <ThemedText style={styles.countryName}>
+                      <ThemedText variant="body" style={styles.countryName}>
                         {withFlag(item)}
                       </ThemedText>
                       {active ? (
@@ -747,6 +802,7 @@ function CountryPicker({
                 }}
                 ListEmptyComponent={() => (
                   <ThemedText
+                    variant="subheadline"
                     style={[styles.empty, { color: c.textMuted }]}
                   >
                     No matches
@@ -766,105 +822,121 @@ function CountryPicker({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   fill: { flex: 1 },
+  flex: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    height: 44,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  title: { fontSize: 16, fontWeight: '700' },
-  headerAction: { fontSize: 15 },
-  saveText: { fontWeight: '700' },
+  headerSide: {
+    minWidth: 64,
+    height: 44,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  headerSideRight: { alignItems: 'flex-end' },
+  title: { flex: 1, textAlign: 'center' },
 
   scroll: {
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing['2xl'],
   },
 
   avatarBlock: {
     alignItems: 'center',
-    paddingVertical: Spacing.lg,
-    gap: 6,
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.sm,
+    gap: Spacing.md,
   },
-  changePhoto: { fontSize: 14, fontWeight: '600' },
+  changePhoto: { fontWeight: '600' },
 
-  section: { marginTop: Spacing.lg },
+  section: { marginTop: Spacing.xl },
   sectionTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginLeft: Spacing.sm,
-    marginBottom: Spacing.xs,
+    marginLeft: Spacing.lg,
+    marginBottom: Spacing.sm - 2,
   },
   sectionCard: {
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.button,
     overflow: 'hidden',
   },
+  // Row = full-width pressable; body carries the hairline so it's inset 16
+  // from the leading edge like an iOS inset-grouped cell.
   fieldRow: {
+    paddingLeft: Spacing.lg,
+  },
+  fieldBody: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingRight: Spacing.lg,
+    paddingVertical: Spacing.md - 1,
+    minHeight: 48,
   },
-  fieldLabel: { fontSize: 14, width: 90 },
-  fieldInput: { flex: 1, fontSize: 14, padding: 0 },
-  fieldValuePreview: { flex: 1, fontSize: 13, textAlign: 'right' },
+  fieldSeparator: { borderBottomWidth: StyleSheet.hairlineWidth },
+  fieldLabel: { width: 96 },
+  fieldInput: { flex: 1, ...Type.body, padding: 0 },
+  rowIcon: { width: 22, textAlign: 'center' },
+  actionLabel: { flexShrink: 0 },
+  fieldValuePreview: { flex: 1, textAlign: 'right' },
 
   // Country picker
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
   pickerSheet: {
-    borderTopLeftRadius: Radii.xl,
-    borderTopRightRadius: Radii.xl,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.lg,
+    borderTopLeftRadius: Radii.lg,
+    borderTopRightRadius: Radii.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.lg,
     gap: Spacing.md,
   },
   handle: {
     alignSelf: 'center',
     width: 36,
-    height: 4,
-    borderRadius: 2,
+    height: 5,
+    borderRadius: 2.5,
   },
   pickerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  pickerTitle: { fontSize: 16, fontWeight: '700' },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Spacing.sm,
+    height: 36,
+    borderRadius: Radii.md,
   },
-  searchInput: { flex: 1, fontSize: 14, paddingVertical: 2 },
+  searchInput: { flex: 1, ...Type.body, paddingVertical: 0 },
   countryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
+    minHeight: 44,
+    paddingVertical: Spacing.md - 1,
     paddingHorizontal: Spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.md,
   },
-  countryName: { flex: 1, fontSize: 14 },
-  empty: { textAlign: 'center', fontSize: 13, paddingVertical: Spacing.lg },
+  countryName: { flex: 1 },
+  empty: { textAlign: 'center', paddingVertical: Spacing.lg },
 
   // DOB picker sheet
   dobSheet: {
-    borderTopLeftRadius: Radii.xl,
-    borderTopRightRadius: Radii.xl,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: Radii.lg,
+    borderTopRightRadius: Radii.lg,
     paddingBottom: Spacing.lg,
   },
   dobHeader: {
@@ -875,5 +947,4 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.sm,
   },
-  dobTitle: { fontSize: 15, fontWeight: '700' },
 });

@@ -36,28 +36,45 @@ export function ChatListSkeleton() {
   return (
     <Animated.View style={pulseStyle} accessibilityLabel="Loading chats">
       {Array.from({ length: ROWS }).map((_, i) => (
-        <View key={i} style={styles.row}>
-          <View style={[styles.avatar, { backgroundColor: c.surfaceAlt }]} />
-          <View style={styles.lines}>
-            <View
-              style={[
-                styles.line,
-                { width: `${45 + ((i * 17) % 30)}%`, backgroundColor: c.surfaceAlt },
-              ]}
-            />
-            <View
-              style={[
-                styles.line,
-                styles.lineShort,
-                { width: `${60 + ((i * 11) % 30)}%`, backgroundColor: c.surfaceAlt },
-              ]}
-            />
+        <View key={i}>
+          <View style={styles.row}>
+            <View style={[styles.avatar, { backgroundColor: c.surfaceAlt }]} />
+            <View style={styles.lines}>
+              <View style={styles.topLine}>
+                <View
+                  style={[
+                    styles.name,
+                    { width: `${40 + ((i * 17) % 25)}%`, backgroundColor: c.surfaceAlt },
+                  ]}
+                />
+                <View style={[styles.time, { backgroundColor: c.surfaceAlt }]} />
+              </View>
+              <View
+                style={[
+                  styles.preview,
+                  { width: `${70 + ((i * 11) % 25)}%`, backgroundColor: c.surfaceAlt },
+                ]}
+              />
+              <View
+                style={[
+                  styles.preview,
+                  { width: `${35 + ((i * 13) % 30)}%`, backgroundColor: c.surfaceAlt },
+                ]}
+              />
+            </View>
           </View>
+          {i < ROWS - 1 ? (
+            <View style={[styles.separator, { backgroundColor: c.border }]} />
+          ) : null}
         </View>
       ))}
     </Animated.View>
   );
 }
+
+// Mirrors ChatsScreen row metrics: 54pt avatar, 16pt inset, 12pt gap,
+// headline + two subheadline lines, full-width hairline separator.
+const AVATAR_SIZE = 54;
 
 const styles = StyleSheet.create({
   row: {
@@ -65,10 +82,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.md,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: 12,
+    paddingVertical: 10,
+    minHeight: AVATAR_SIZE + 20,
   },
-  avatar: { width: 56, height: 56, borderRadius: 28 },
-  lines: { flex: 1, gap: 8 },
-  line: { height: 12, borderRadius: 6 },
-  lineShort: { height: 10 },
+  avatar: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2 },
+  lines: { flex: 1, gap: 7 },
+  topLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  name: { height: 14, borderRadius: 7 },
+  time: { width: 44, height: 11, borderRadius: 5.5 },
+  preview: { height: 11, borderRadius: 5.5 },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+  },
 });

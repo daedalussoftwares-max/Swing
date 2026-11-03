@@ -8,9 +8,7 @@ import (
 	"time"
 
 	"serving/app/pkg/logx"
-	"serving/app/pkg/requestid"
 	"serving/config"
-	"serving/web/middlewares/bearer"
 )
 
 type statusWriter struct {
@@ -64,17 +62,13 @@ func Middleware(next http.Handler) http.Handler {
 			status = http.StatusOK
 		}
 		dur := time.Since(start)
-		reqID := requestid.FromContext(r.Context())
 
+		// request_id / user_id come from the request's log context.
 		attrs := []any{
-			"request_id", reqID,
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", status,
 			"duration_ms", dur.Milliseconds(),
-		}
-		if uid, ok := bearer.UserIDFromContext(r.Context()); ok {
-			attrs = append(attrs, "user_id", uid.String())
 		}
 		if debugHTTP {
 			attrs = append(attrs, "query", r.URL.RawQuery)
@@ -88,11 +82,11 @@ func Middleware(next http.Handler) http.Handler {
 
 		switch {
 		case status >= 500:
-			logx.Error("request failed", nil, attrs...)
+			logx.ErrorCtx(r.Context(), "request failed", nil, attrs...)
 		case status >= 400:
-			logx.Warn("request rejected", attrs...)
+			logx.WarnCtx(r.Context(), "request rejected", attrs...)
 		case debugHTTP:
-			logx.Info("request", attrs...)
+			logx.InfoCtx(r.Context(), "request", attrs...)
 		}
 	})
 }

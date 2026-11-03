@@ -25,6 +25,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -47,11 +48,11 @@ import {
   type SwipeDirection,
 } from '@/components/tab-swipe-region';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTabFocusFade } from '@/hooks/use-tab-focus-fade';
 import { humanizeAuthError, useAuth } from '@/lib/auth-context';
-import { useChatList } from '@/lib/chats-context';
+import { useChatList, useChatsActions } from '@/lib/chats-context';
 import { joinInterests, parseInterests } from '@/lib/interests';
 import { authUserToLocalPatch } from '@/lib/profile-from-auth';
 import { useSentPlanes } from '@/lib/sent-planes-context';
@@ -73,7 +74,19 @@ export default function ProfileScreen() {
     [user.interests],
   );
   const chats = useChatList();
-  const { sentPlanes, total: planesSentTotal } = useSentPlanes();
+  const { refresh: refreshChats } = useChatsActions();
+  const { sentPlanes, total: planesSentTotal, refresh: refreshSent } = useSentPlanes();
+
+  // Pull to refresh: profile (/v1/me), sent planes and friends together.
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([auth.refreshUser(), refreshSent(), refreshChats()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [auth, refreshSent, refreshChats]);
 
   // Friends are accepted-chat partners that aren't blocked.
   const friends = useMemo(
@@ -260,22 +273,35 @@ export default function ProfileScreen() {
       <TabSwipeRegion currentRoute="/profile">
         <Animated.View style={fadeStyle}>
           <TabNavHeader route="/profile">
+            {/* Username as the screen title, location as a footnote
+                subtitle — like a large-title nav bar with a prompt. */}
             <View style={styles.headerLeft}>
-              <ThemedText style={styles.username}>@{user.username}</ThemedText>
+              <ThemedText variant="title2" numberOfLines={1}>
+                @{user.username}
+              </ThemedText>
               {user.city || user.country ? (
-                <ThemedText style={[styles.usernameSub, { color: c.textMuted }]}>
-                  · {user.city ?? user.country}
-                </ThemedText>
+                <View style={styles.headerSubRow}>
+                  <Ionicons name="location" size={12} color={c.textMuted} />
+                  <ThemedText
+                    variant="footnote"
+                    numberOfLines={1}
+                    style={{ color: c.textMuted }}
+                  >
+                    {user.city ?? user.country}
+                  </ThemedText>
+                </View>
               ) : null}
             </View>
 
             <Pressable
               hitSlop={10}
               onPress={() => router.push('/settings')}
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
               style={({ pressed }) => [
                 styles.iconButton,
                 { backgroundColor: c.surfaceAlt },
-                pressed && { opacity: 0.7 },
+                pressed && { opacity: PRESSED_OPACITY },
               ]}
             >
               <Ionicons name="settings-outline" size={20} color={c.text} />
@@ -295,6 +321,14 @@ export default function ProfileScreen() {
             showsVerticalScrollIndicator={false}
             directionalLockEnabled
             nestedScrollEnabled
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={c.tint}
+                colors={[c.tint]}
+              />
+            }
           >
             {/* Avatar + stats */}
             <View style={styles.topRow}>
@@ -320,7 +354,7 @@ export default function ProfileScreen() {
                     },
                   ]}
                 >
-                  <Ionicons name="camera" size={14} color="#fff" />
+                  <Ionicons name="camera" size={14} color="#FFFFFF" />
                 </Pressable>
               </View>
 
@@ -340,14 +374,16 @@ export default function ProfileScreen() {
 
             {/* Name + bio + tags */}
             <View style={styles.about}>
-              <ThemedText style={styles.fullName}>{user.name}</ThemedText>
+              <ThemedText variant="title2">{user.name}</ThemedText>
               {user.age ? (
-                <ThemedText style={[styles.metaLine, { color: c.textMuted }]}>
+                <ThemedText variant="subheadline" style={{ color: c.textMuted }}>
                   {user.age} · {user.city ?? user.country}
                 </ThemedText>
               ) : null}
               {user.bio ? (
-                <ThemedText style={styles.bio}>{user.bio}</ThemedText>
+                <ThemedText variant="body" style={styles.bio}>
+                  {user.bio}
+                </ThemedText>
               ) : null}
               {interestTags.length > 0 ? (
                 <TagPillsLine
@@ -357,8 +393,7 @@ export default function ProfileScreen() {
               ) : null}
             </View>
 
-            {/* Action buttons — all three share the same outlined-pill
-                styling for a consistent Insta-like row. */}
+            {/* Action buttons — filled grey (iOS "gray" button style). */}
             <View style={styles.actions}>
               <ActionButton
                 label="Edit profile"
@@ -374,16 +409,14 @@ export default function ProfileScreen() {
               />
             </View>
 
-            {/* Segment tabs */}
-            <View style={[styles.segmentRow, { borderBottomColor: c.border }]}>
+            {/* Segment tabs — iOS segmented control */}
+            <View style={[styles.segmentRow, { backgroundColor: c.surfaceAlt }]}>
               <SegmentTab
-                icon="paper-plane-outline"
                 label="Planes"
                 active={segment === 'planes'}
                 onPress={() => goToSegment('planes')}
               />
               <SegmentTab
-                icon="people-outline"
                 label="Friends"
                 active={segment === 'friends'}
                 onPress={() => goToSegment('friends')}
@@ -405,9 +438,9 @@ export default function ProfileScreen() {
                 offset: screenWidth * index,
                 index,
               })}
-              style={[styles.segmentPager, { marginHorizontal: -Spacing.xl }]}
+              style={[styles.segmentPager, { marginHorizontal: -Spacing.lg }]}
               renderItem={({ item }) => (
-                <View style={{ width: screenWidth, paddingHorizontal: Spacing.xl }}>
+                <View style={{ width: screenWidth, paddingHorizontal: Spacing.lg }}>
                   {item === 'planes' ? (
                     <PlanesSegment
                       planes={sentPlanes}
@@ -490,12 +523,16 @@ function AllTagsSheet({
       <View
         style={[
           styles.tagsSheet,
-          { backgroundColor: c.surface, borderColor: c.border },
+          { backgroundColor: c.surface },
         ]}
       >
-        <View style={styles.tagsSheetHandle} />
+        <View
+          style={[styles.tagsSheetHandle, { backgroundColor: c.borderStrong }]}
+        />
         <View style={styles.tagsSheetHeader}>
-          <ThemedText style={styles.tagsSheetTitle}>Your tags</ThemedText>
+          <ThemedText variant="title3" style={styles.tagsSheetTitle}>
+            Your Tags
+          </ThemedText>
           <Pressable
             onPress={() => {
               Haptics.selectionAsync();
@@ -505,7 +542,7 @@ function AllTagsSheet({
             style={({ pressed }) => [
               styles.tagsSheetEdit,
               { backgroundColor: c.tintMuted },
-              pressed && { opacity: 0.7 },
+              pressed && { opacity: PRESSED_OPACITY },
             ]}
           >
             <Ionicons name="pencil" size={16} color={c.tint} />
@@ -515,6 +552,7 @@ function AllTagsSheet({
         {tags.length === 0 ? (
           <View style={styles.tagsSheetEmpty}>
             <ThemedText
+              variant="subheadline"
               style={[styles.tagsSheetEmptyText, { color: c.textMuted }]}
             >
               No tags yet. Tap the pencil to add some.
@@ -531,10 +569,11 @@ function AllTagsSheet({
                   key={tag}
                   style={[
                     styles.tagsSheetPill,
-                    { backgroundColor: c.surfaceAlt, borderColor: c.border },
+                    { backgroundColor: c.surfaceAlt },
                   ]}
                 >
                   <ThemedText
+                    variant="subheadline"
                     style={[styles.tagsSheetPillText, { color: c.text }]}
                   >
                     #{tag}
@@ -603,10 +642,11 @@ function TagPillsLine({
           key={tag}
           style={[
             styles.tag,
-            { backgroundColor: c.surfaceAlt, borderColor: c.border },
+            { backgroundColor: c.surfaceAlt },
           ]}
         >
           <ThemedText
+            variant="caption1"
             style={[styles.tagText, { color: c.textMuted }]}
             numberOfLines={1}
           >
@@ -623,11 +663,14 @@ function TagPillsLine({
           hitSlop={6}
           style={({ pressed }) => [
             styles.tag,
-            { backgroundColor: c.tintMuted, borderColor: c.tint },
-            pressed && { opacity: 0.7 },
+            { backgroundColor: c.tintMuted },
+            pressed && { opacity: PRESSED_OPACITY },
           ]}
         >
-          <ThemedText style={[styles.tagText, { color: c.tintPressed }]}>
+          <ThemedText
+            variant="caption1"
+            style={[styles.tagText, { color: c.tintPressed }]}
+          >
             +{hiddenCount}
           </ThemedText>
         </Pressable>
@@ -650,10 +693,13 @@ function Stat({
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.stat, pressed && { opacity: 0.6 }]}
+      style={({ pressed }) => [
+        styles.stat,
+        pressed && { opacity: PRESSED_OPACITY },
+      ]}
     >
-      <ThemedText style={styles.statValue}>{value}</ThemedText>
-      <ThemedText style={[styles.statLabel, { color: c.textMuted }]}>
+      <ThemedText variant="headline">{value}</ThemedText>
+      <ThemedText variant="footnote" style={{ color: c.textMuted }}>
         {label}
       </ThemedText>
     </Pressable>
@@ -669,22 +715,22 @@ function ActionButton({
 }) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
-  // All three buttons (Edit profile / Share / Activity) share the same
-  // outlined-pill look — transparent fill, subtle border — for a
-  // clean Insta-like row.
+  // All three buttons (Edit profile / Share / Activity) share the iOS
+  // "gray" filled style — tertiary fill, semibold label.
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.actionBtn,
-        {
-          backgroundColor: 'transparent',
-          borderColor: c.border,
-        },
-        pressed && { opacity: 0.6 },
+        { backgroundColor: c.surfaceAlt },
+        pressed && { opacity: PRESSED_OPACITY },
       ]}
     >
-      <ThemedText style={[styles.actionBtnText, { color: c.text }]}>
+      <ThemedText
+        variant="subheadline"
+        numberOfLines={1}
+        style={[styles.actionBtnText, { color: c.text }]}
+      >
         {label}
       </ThemedText>
     </Pressable>
@@ -692,36 +738,31 @@ function ActionButton({
 }
 
 function SegmentTab({
-  icon,
   label,
   active,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
   label: string;
   active: boolean;
   onPress: () => void;
 }) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
+  // iOS segmented control: the selected segment is a raised "thumb".
+  const thumb = scheme === 'dark' ? c.borderStrong : c.surface;
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
       style={[
         styles.segmentTab,
-        active && { borderBottomColor: c.text },
+        active && [styles.segmentThumb, { backgroundColor: thumb }],
       ]}
     >
-      <Ionicons
-        name={icon}
-        size={18}
-        color={active ? c.text : c.textMuted}
-      />
       <ThemedText
-        style={[
-          styles.segmentLabel,
-          { color: active ? c.text : c.textMuted },
-        ]}
+        variant="subheadline"
+        style={[styles.segmentLabel, { color: c.text }]}
       >
         {label}
       </ThemedText>
@@ -769,12 +810,14 @@ function PlanesSegment({
       <View
         style={[
           styles.emptyCard,
-          { backgroundColor: c.surfaceAlt, borderColor: c.border },
+          { backgroundColor: c.surfaceAlt },
         ]}
       >
-        <Ionicons name="paper-plane-outline" size={28} color={c.tint} />
-        <ThemedText style={styles.emptyTitle}>No planes yet</ThemedText>
-        <ThemedText style={[styles.emptySub, { color: c.textMuted }]}>
+        <Ionicons name="paper-plane-outline" size={32} color={c.tint} />
+        <ThemedText variant="headline" style={styles.emptyTitle}>
+          No Planes Yet
+        </ThemedText>
+        <ThemedText variant="subheadline" style={[styles.emptySub, { color: c.textMuted }]}>
           Send your first plane from the Send tab.
         </ThemedText>
       </View>
@@ -810,8 +853,14 @@ function PlanesSegment({
       />
 
       {planes.length > visibleCount + 0 ? (
-        <Pressable onPress={onSeeAll} style={styles.seeAll}>
-          <ThemedText style={[styles.seeAllText, { color: c.tint }]}>
+        <Pressable
+          onPress={onSeeAll}
+          style={({ pressed }) => [
+            styles.seeAll,
+            pressed && { opacity: PRESSED_OPACITY },
+          ]}
+        >
+          <ThemedText variant="subheadline" style={[styles.seeAllText, { color: c.tint }]}>
             See all {planes.length} planes
           </ThemedText>
           <Ionicons name="chevron-forward" size={14} color={c.tint} />
@@ -844,13 +893,12 @@ function PlanesBucket({
   return (
     <View style={styles.bucket}>
       <View style={styles.bucketHeader}>
-        <View style={[styles.bucketDot, { backgroundColor: tint }]} />
-        <Ionicons name={icon} size={15} color={tint} />
-        <ThemedText style={[styles.bucketTitle, { color: tint }]}>
+        <Ionicons name={icon} size={16} color={tint} />
+        <ThemedText variant="subheadline" style={[styles.bucketTitle, { color: c.text }]}>
           {title}
         </ThemedText>
-        <View style={[styles.bucketCount, { backgroundColor: tint + '22' }]}>
-          <ThemedText style={[styles.bucketCountText, { color: tint }]}>
+        <View style={[styles.bucketCount, { backgroundColor: tint + '1F' }]}>
+          <ThemedText variant="caption1" style={[styles.bucketCountText, { color: tint }]}>
             {total}
           </ThemedText>
         </View>
@@ -863,10 +911,11 @@ function PlanesBucket({
         <View
           style={[
             styles.bucketEmpty,
-            { backgroundColor: c.surfaceAlt, borderColor: c.border },
+            { backgroundColor: c.surfaceAlt },
           ]}
         >
           <ThemedText
+            variant="footnote"
             style={[styles.bucketEmptyText, { color: c.textMuted }]}
           >
             {title === 'Accepted'
@@ -878,43 +927,46 @@ function PlanesBucket({
         <View
           style={[
             styles.bucketList,
-            { backgroundColor: c.surface, borderColor: c.border },
+            {
+              backgroundColor: scheme === 'dark' ? c.surface : c.surfaceAlt,
+            },
           ]}
         >
           {items.map((plane, i) => (
-            <SwipeSafePressable
-              key={plane.id}
-              onPress={() => onOpen(plane)}
-              style={[
-                styles.bucketRow,
-                i < items.length - 1 && {
-                  borderBottomColor: c.border,
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                },
-              ]}
-            >
-              <Avatar
-                name={plane.recipient?.name ?? plane.recipientName ?? '?'}
-                uri={plane.recipient?.avatarUrl}
-                size={32}
-              />
-              <View style={{ flex: 1 }}>
-                <ThemedText style={styles.bucketRowMessage} numberOfLines={2}>
-                  {plane.message}
-                </ThemedText>
-                <ThemedText
-                  style={[styles.bucketRowMeta, { color: c.textMuted }]}
-                >
-                  {plane.recipientName ? `To ${plane.recipientName} · ` : ''}
-                  {timeAgo(plane.sentAt)}
-                </ThemedText>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={14}
-                color={c.textSubtle}
-              />
-            </SwipeSafePressable>
+            <View key={plane.id}>
+              {i > 0 ? (
+                <View
+                  style={[styles.bucketSeparator, { backgroundColor: c.border }]}
+                />
+              ) : null}
+              <SwipeSafePressable
+                onPress={() => onOpen(plane)}
+                style={styles.bucketRow}
+              >
+                <Avatar
+                  name={plane.recipient?.name ?? plane.recipientName ?? '?'}
+                  uri={plane.recipient?.avatarUrl}
+                  size={32}
+                />
+                <View style={{ flex: 1 }}>
+                  <ThemedText variant="subheadline" numberOfLines={2}>
+                    {plane.message}
+                  </ThemedText>
+                  <ThemedText
+                    variant="footnote"
+                    style={[styles.bucketRowMeta, { color: c.textMuted }]}
+                  >
+                    {plane.recipientName ? `To ${plane.recipientName} · ` : ''}
+                    {timeAgo(plane.sentAt)}
+                  </ThemedText>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={16}
+                  color={c.textSubtle}
+                />
+              </SwipeSafePressable>
+            </View>
           ))}
         </View>
       )}
@@ -939,12 +991,14 @@ function FriendsSegment({
       <View
         style={[
           styles.emptyCard,
-          { backgroundColor: c.surfaceAlt, borderColor: c.border },
+          { backgroundColor: c.surfaceAlt },
         ]}
       >
-        <Ionicons name="people-outline" size={28} color={c.tint} />
-        <ThemedText style={styles.emptyTitle}>No friends yet</ThemedText>
-        <ThemedText style={[styles.emptySub, { color: c.textMuted }]}>
+        <Ionicons name="people-outline" size={32} color={c.tint} />
+        <ThemedText variant="headline" style={styles.emptyTitle}>
+          No Friends Yet
+        </ThemedText>
+        <ThemedText variant="subheadline" style={[styles.emptySub, { color: c.textMuted }]}>
           Accept a plane to make your first friend on Swing.
         </ThemedText>
       </View>
@@ -978,10 +1032,11 @@ function FriendsSegment({
             online={item.partner.onlineNow}
           />
           <View style={{ flex: 1 }}>
-            <ThemedText style={styles.friendName}>
+            <ThemedText variant="headline" numberOfLines={1}>
               {item.partner.name}
             </ThemedText>
             <ThemedText
+              variant="subheadline"
               style={[styles.friendSub, { color: c.textMuted }]}
               numberOfLines={1}
             >
@@ -990,7 +1045,7 @@ function FriendsSegment({
           </View>
           <Ionicons
             name="chatbubble-ellipses-outline"
-            size={18}
+            size={20}
             color={c.tint}
           />
         </SwipeSafePressable>
@@ -1019,12 +1074,14 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   headerLeft: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
+    minWidth: 0,
+    marginRight: Spacing.md,
   },
-  username: { fontSize: 22, fontWeight: '700' },
-  usernameSub: { fontSize: 13 },
+  headerSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
   iconButton: {
     width: 36,
     height: 36,
@@ -1033,7 +1090,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   scroll: {
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
   },
 
   topRow: {
@@ -1045,9 +1103,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: -2,
     bottom: -2,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
@@ -1057,33 +1115,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
   },
-  stat: { alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4 },
-  statValue: { fontSize: 20, fontWeight: '700' },
-  statLabel: { fontSize: 12, marginTop: 2 },
+  stat: {
+    alignItems: 'center',
+    gap: 1,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
 
   about: {
     marginTop: Spacing.lg,
-    gap: 4,
+    gap: 2,
   },
-  fullName: { fontSize: 16, fontWeight: '700' },
-  metaLine: { fontSize: 13 },
-  bio: { fontSize: 14, lineHeight: 20, marginTop: 4 },
+  bio: { marginTop: Spacing.xs },
   tags: {
     flexDirection: 'row',
     // Single line — overflow is collapsed into a "+N" pill by
     // `TagPillsLine`, so wrapping is intentionally disabled.
     flexWrap: 'nowrap',
     gap: 6,
-    marginTop: Spacing.xs,
+    marginTop: Spacing.sm,
     overflow: 'hidden',
   },
   tag: {
     paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  tagText: { fontSize: 11, fontWeight: '500' },
+  tagText: { fontWeight: '500' },
 
   actions: {
     flexDirection: 'row',
@@ -1095,34 +1153,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: Radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    height: 44,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: 12,
   },
-  actionBtnText: { fontSize: 13, fontWeight: '600' },
+  actionBtnText: { fontWeight: '600' },
 
   segmentRow: {
     flexDirection: 'row',
     marginTop: Spacing.xl,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    padding: 2,
+    borderRadius: 9,
   },
   segmentPager: {
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm,
   },
   segmentTab: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
+    height: 32,
+    borderRadius: 7,
   },
-  segmentLabel: { fontSize: 13, fontWeight: '700', letterSpacing: 0.2 },
+  segmentThumb: {
+    shadowColor: '#000000',
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  segmentLabel: { fontWeight: '600' },
 
-  segmentList: { marginTop: Spacing.md, gap: Spacing.lg },
+  segmentList: { marginTop: Spacing.md, gap: Spacing.xl },
 
   // Bucketed planes list (mirrors /planes screen, capped to 3 entries)
   bucket: { gap: Spacing.sm },
@@ -1136,17 +1198,8 @@ const styles = StyleSheet.create({
     marginLeft: 'auto',
     padding: 4,
   },
-  bucketDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 2,
-  },
   bucketTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
+    fontWeight: '600',
     flex: 1,
   },
   bucketCount: {
@@ -1154,63 +1207,64 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: Radii.pill,
   },
-  bucketCountText: { fontSize: 11, fontWeight: '700' },
+  bucketCountText: { fontWeight: '600' },
   bucketEmpty: {
-    padding: Spacing.md,
-    borderRadius: Radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderStyle: 'dashed',
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radii.button,
   },
-  bucketEmptyText: { fontSize: 12, fontStyle: 'italic', textAlign: 'center' },
+  bucketEmptyText: { textAlign: 'center' },
   bucketList: {
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.button,
     overflow: 'hidden',
   },
   bucketRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    padding: Spacing.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
   },
-  bucketRowMessage: { fontSize: 13, lineHeight: 18 },
-  bucketRowMeta: { fontSize: 11, marginTop: 2 },
+  // Inset to the text column: row padding (16) + avatar (32) + gap (12).
+  bucketSeparator: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: Spacing.lg + 32 + Spacing.md,
+  },
+  bucketRowMeta: { marginTop: 2 },
 
   seeAll: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingVertical: 10,
+    minHeight: 44,
   },
-  seeAllText: { fontSize: 13, fontWeight: '600' },
+  seeAllText: { fontWeight: '600' },
 
   friendRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
     paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
+    paddingHorizontal: Spacing.xs,
   },
   friendSeparator: {
     height: StyleSheet.hairlineWidth,
     // Full-width separator that runs across the avatar column too — the
     // user wanted the divider to "cover till circle".
   },
-  friendName: { fontSize: 15, fontWeight: '600' },
-  friendSub: { fontSize: 12, marginTop: 2 },
+  friendSub: { marginTop: 1 },
 
   emptyCard: {
     alignItems: 'center',
-    gap: 6,
-    padding: Spacing.lg,
+    gap: Spacing.xs,
+    paddingVertical: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
     marginTop: Spacing.lg,
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderStyle: 'dashed',
+    borderRadius: Radii.button,
   },
-  emptyTitle: { fontSize: 15, fontWeight: '700', marginTop: 4 },
-  emptySub: { fontSize: 13, textAlign: 'center' },
+  emptyTitle: { marginTop: Spacing.sm },
+  emptySub: { textAlign: 'center' },
 
   // All-tags overflow drawer (opens when "+N" pill is tapped)
   tagsBackdrop: {
@@ -1223,35 +1277,31 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     maxHeight: '70%',
-    borderTopLeftRadius: Radii.xl,
-    borderTopRightRadius: Radii.xl,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: Radii.lg,
+    borderTopRightRadius: Radii.lg,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.xl + Spacing.lg,
   },
   tagsSheetHandle: {
     alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(0,0,0,0.18)',
-    marginBottom: Spacing.sm,
+    width: 36,
+    height: 5,
+    borderRadius: 2.5,
+    marginBottom: Spacing.md,
   },
   tagsSheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.lg,
   },
   tagsSheetTitle: {
     flex: 1,
-    fontSize: 17,
-    fontWeight: '700',
   },
   tagsSheetEdit: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1259,18 +1309,17 @@ const styles = StyleSheet.create({
   tagsSheetWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: Spacing.sm,
   },
   tagsSheetPill: {
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  tagsSheetPillText: { fontSize: 13, fontWeight: '500' },
+  tagsSheetPillText: { fontWeight: '500' },
   tagsSheetEmpty: {
     padding: Spacing.lg,
     alignItems: 'center',
   },
-  tagsSheetEmptyText: { fontSize: 13, textAlign: 'center' },
+  tagsSheetEmptyText: { textAlign: 'center' },
 });

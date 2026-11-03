@@ -2,8 +2,8 @@ package config
 
 import (
 	"fmt"
-	"log"
 	"os"
+	"serving/app/pkg/logx"
 	"strings"
 	"time"
 )
@@ -44,11 +44,11 @@ type DatabaseYAML struct {
 }
 
 type AuthYAML struct {
-	JWTSecret        string   `yaml:"jwt_secret"`
-	GoogleClientID   string   `yaml:"google_client_id"`
-	GoogleClientIDs  []string `yaml:"google_client_ids"`
-	AccessTokenTTL   string   `yaml:"access_token_ttl"`
-	RefreshTokenTTL  string   `yaml:"refresh_token_ttl"`
+	JWTSecret       string   `yaml:"jwt_secret"`
+	GoogleClientID  string   `yaml:"google_client_id"`
+	GoogleClientIDs []string `yaml:"google_client_ids"`
+	AccessTokenTTL  string   `yaml:"access_token_ttl"`
+	RefreshTokenTTL string   `yaml:"refresh_token_ttl"`
 }
 
 func (a AuthYAML) AllowedGoogleClientIDs() []string {
@@ -145,7 +145,7 @@ func Init() {
 		panic(fmt.Sprintf("config error: %v", err))
 	}
 	selected = cfg
-	log.Printf("serving config loaded: setup=%s profile=%s app=%s", selected.Setup, selected.Profile, selected.App)
+	logx.Info("serving config loaded", "setup", selected.Setup, "profile", selected.Profile, "app", selected.App)
 }
 
 func GetAppName() string {

@@ -21,6 +21,7 @@ import { Ionicons } from '@/lib/native/vector-icons';
 import * as Haptics from '@/lib/native/haptics';
 import { Image } from '@/lib/native/image';
 import { useFocusEffect, useRouter } from '@/lib/router';
+import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -50,7 +51,7 @@ import { TabNavHeader } from '@/components/tab-nav-header';
 import { TabSwipeRegion } from '@/components/tab-swipe-region';
 import { ThemedText } from '@/components/themed-text';
 import { WelcomeDialog } from '@/components/welcome-dialog';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTabFocusFade } from '@/hooks/use-tab-focus-fade';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -95,7 +96,7 @@ async function markWelcomeSeen(userId: string): Promise<void> {
 
 const AnimatedFlatList = Animated.createAnimatedComponent(FlatList<Plane>);
 
-const CARD_HORIZONTAL_PADDING = Spacing.xl;
+const CARD_HORIZONTAL_PADDING = Spacing.lg;
 const CARD_AREA_HEIGHT = 480;
 
 export default function HomeScreen() {
@@ -113,7 +114,13 @@ export default function HomeScreen() {
     refresh: refreshInbox,
     accept: acceptInboxPlane,
     reject: rejectInboxPlane,
+    markAllSeen,
   } = useInboxPlanes();
+  // Planes on screen count as seen — clears the Home tab dot.
+  const isFocused = useIsFocused();
+  useEffect(() => {
+    if (isFocused) markAllSeen();
+  }, [isFocused, markAllSeen]);
   const { unreadCount, refresh: refreshNotifications } = useNotifications();
   const { total: sentTotal } = useSentPlanes();
 
@@ -300,20 +307,27 @@ export default function HomeScreen() {
         <Animated.View style={fadeStyle}>
           <TabNavHeader route="/" compact>
             <Image
-              source={require('@/assets/images/swing-logo.png')}
+              source={require('@/assets/images/swing-wordmark.png')}
               style={styles.brandLogo}
               contentFit="contain"
             />
             <View style={styles.headerActions}>
             <Pressable
-              hitSlop={10}
-              style={styles.headerIconBtn}
+              style={({ pressed }) => [
+                styles.headerIconBtn,
+                pressed && styles.pressed,
+              ]}
               onPress={() => router.push('/planes')}
+              accessibilityRole="button"
+              accessibilityLabel="Your planes"
             >
-              <Ionicons name="paper-plane-outline" size={22} color={c.text} />
+              <Ionicons name="paper-plane-outline" size={24} color={c.text} />
               {sentTotal > 0 ? (
                 <View
-                  style={[styles.badge, { backgroundColor: c.tint }]}
+                  style={[
+                    styles.badge,
+                    { backgroundColor: c.tint, borderColor: c.background },
+                  ]}
                 >
                   <ThemedText style={styles.badgeText}>
                     {sentTotal > 9 ? '9+' : sentTotal}
@@ -323,9 +337,13 @@ export default function HomeScreen() {
             </Pressable>
 
             <Pressable
-              hitSlop={10}
-              style={styles.headerIconBtn}
+              style={({ pressed }) => [
+                styles.headerIconBtn,
+                pressed && styles.pressed,
+              ]}
               onPress={() => router.push('/notifications')}
+              accessibilityRole="button"
+              accessibilityLabel="Notifications"
             >
               <Ionicons
                 name="notifications-outline"
@@ -333,7 +351,12 @@ export default function HomeScreen() {
                 color={c.text}
               />
               {unreadCount > 0 ? (
-                <View style={[styles.badge, { backgroundColor: c.danger }]}>
+                <View
+                  style={[
+                    styles.badge,
+                    { backgroundColor: c.danger, borderColor: c.background },
+                  ]}
+                >
                   <ThemedText style={styles.badgeText}>
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </ThemedText>
@@ -357,11 +380,10 @@ export default function HomeScreen() {
         {visiblePlanes.length === 0 ? (
           <View style={styles.emptyInbox}>
             <View style={[styles.emptyIcon, { backgroundColor: c.surfaceAlt }]}>
-              <Ionicons name="paper-plane-outline" size={40} color={c.textSubtle} />
+              <Ionicons name="paper-plane-outline" size={40} color={c.textMuted} />
             </View>
-            <ThemedText style={styles.emptyTitle}>Inbox empty</ThemedText>
-            <ThemedText style={[styles.emptySubtitle, { color: c.textMuted }]}>
-              New paper planes will land here as people send them your way.
+            <ThemedText variant="title2" style={styles.emptyTitle}>
+              Inbox empty
             </ThemedText>
           </View>
         ) : (
@@ -464,7 +486,7 @@ function PageDot({ index, pageWidth, scrollX, activeColor, inactiveColor }: Page
     const width = interpolate(
       scrollX.value,
       inputRange,
-      [6, 18, 6],
+      [7, 20, 7],
       Extrapolation.CLAMP,
     );
     const backgroundColor = interpolateColor(
@@ -484,36 +506,44 @@ const styles = StyleSheet.create({
   refreshScroll: {
     flexGrow: 1,
   },
+  // Wordmark cropped to its ink (2:1), so the box has no empty margin and
+  // the logo sits on the standard 16pt edge inset (8 header + 8 here).
   brandLogo: {
-    height: 40,
-    width: 120,
-    alignSelf: 'flex-start',
-    marginLeft: -2,
+    height: 36,
+    width: 72,
+    marginLeft: Spacing.sm,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
+    gap: 0,
     marginLeft: 'auto',
-    marginRight: -2,
   },
-  headerIconBtn: { padding: 2 },
+  // 44pt square hit area (HIG minimum) around a 24pt glyph.
+  headerIconBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: { opacity: PRESSED_OPACITY },
   badge: {
     position: 'absolute',
-    top: 0,
-    right: 0,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
+    top: 5,
+    right: 3,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
     paddingHorizontal: 4,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   badgeText: {
-    color: '#fff',
-    fontSize: 10,
-    fontWeight: '700',
+    ...Type.caption2,
+    fontWeight: '600',
     lineHeight: 12,
+    color: '#FFFFFF',
   },
   body: {
     flex: 1,
@@ -525,7 +555,8 @@ const styles = StyleSheet.create({
   },
   page: {
     paddingHorizontal: CARD_HORIZONTAL_PADDING,
-    paddingTop: Spacing.lg,
+    // Room for the card's soft shadow to breathe above and below.
+    paddingTop: Spacing.md,
     paddingBottom: Spacing.xl,
   },
   emptyInbox: {
@@ -536,37 +567,31 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   emptyIcon: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.xs,
   },
   emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  emptySubtitle: {
-    fontSize: 14,
     textAlign: 'center',
-    lineHeight: 20,
   },
   dotsSwipe: {
     // Extra vertical padding turns the dots into a wider, more forgiving
     // swipe target. The whole body is also a TabSwipeRegion now, but this
     // band reads as the obvious "swipe here" spot.
-    paddingVertical: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
   dots: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
     paddingVertical: Spacing.md,
   },
   dot: {
-    height: 6,
-    borderRadius: 3,
+    height: 7,
+    borderRadius: 3.5,
   },
 });

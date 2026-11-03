@@ -30,7 +30,7 @@ import Animated, {
 import { useEffect } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 type Props = {
@@ -95,6 +95,7 @@ export function WelcomeDialog({
           <Animated.View
             style={[
               styles.card,
+              scheme === 'dark' ? styles.cardDark : styles.cardLight,
               { backgroundColor: c.surface, borderColor: c.border },
               cardStyle,
             ]}
@@ -102,23 +103,27 @@ export function WelcomeDialog({
             {/* X close button */}
             <Pressable
               onPress={onLater}
-              hitSlop={12}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
               style={({ pressed }) => [
                 styles.closeBtn,
                 {
                   backgroundColor: c.surfaceAlt,
-                  borderColor: c.border,
-                  opacity: pressed ? 0.7 : 1,
+                  opacity: pressed ? PRESSED_OPACITY : 1,
                 },
               ]}
             >
-              <Ionicons name="close" size={18} color={c.text} />
+              <Ionicons name="close" size={16} color={c.textMuted} />
             </Pressable>
 
-            <ThemedText style={styles.headline}>
+            <ThemedText variant="title2" style={styles.headline}>
               {userName ? `Welcome, ${userName} 👋` : 'Welcome to Swing 👋'}
             </ThemedText>
-            <ThemedText style={[styles.sub, { color: c.textMuted }]}>
+            <ThemedText
+              variant="subheadline"
+              style={[styles.sub, { color: c.textMuted }]}
+            >
               Add a few details so people get the right vibe when your
               plane lands.
             </ThemedText>
@@ -144,34 +149,25 @@ export function WelcomeDialog({
 
             <View style={styles.actions}>
               <Pressable
-                onPress={onLater}
-                style={({ pressed }) => [
-                  styles.secondaryBtn,
-                  {
-                    backgroundColor: c.surfaceAlt,
-                    borderColor: c.border,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <ThemedText
-                  style={[styles.secondaryBtnText, { color: c.text }]}
-                >
-                  Maybe later
-                </ThemedText>
-              </Pressable>
-              <Pressable
                 onPress={handleComplete}
                 style={({ pressed }) => [
                   styles.primaryBtn,
-                  {
-                    backgroundColor: c.tint,
-                    opacity: pressed ? 0.85 : 1,
-                  },
+                  { backgroundColor: pressed ? c.tintPressed : c.tint },
                 ]}
               >
-                <ThemedText style={styles.primaryBtnText}>
+                <ThemedText variant="headline" style={styles.primaryBtnText}>
                   Complete profile
+                </ThemedText>
+              </Pressable>
+              <Pressable
+                onPress={onLater}
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  { opacity: pressed ? PRESSED_OPACITY : 1 },
+                ]}
+              >
+                <ThemedText variant="body" style={{ color: c.tint }}>
+                  Maybe later
                 </ThemedText>
               </Pressable>
             </View>
@@ -195,12 +191,14 @@ function Bullet({
   const c = Colors[scheme];
   return (
     <View style={styles.bulletRow}>
-      <View style={[styles.bulletIcon, { backgroundColor: c.surfaceAlt }]}>
-        <Ionicons name={icon} size={16} color={c.tint} />
+      <View style={[styles.bulletIcon, { backgroundColor: c.tintMuted }]}>
+        <Ionicons name={icon} size={18} color={c.tint} />
       </View>
       <View style={styles.bulletText}>
-        <ThemedText style={styles.bulletTitle}>{title}</ThemedText>
-        <ThemedText style={[styles.bulletBody, { color: c.textMuted }]}>
+        <ThemedText variant="subheadline" style={styles.bulletTitle}>
+          {title}
+        </ThemedText>
+        <ThemedText variant="footnote" style={{ color: c.textMuted }}>
           {body}
         </ThemedText>
       </View>
@@ -211,7 +209,7 @@ function Bullet({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.xl,
@@ -220,43 +218,41 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 380,
     paddingHorizontal: Spacing.xl,
-    // Top padding sized to give the close button breathing room now
-    // that the plane crest is gone — headline sits a bit lower.
-    paddingTop: Spacing.xl + Spacing.lg,
-    paddingBottom: Spacing.lg,
-    borderRadius: Radii.xl,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingTop: Spacing['2xl'],
+    paddingBottom: Spacing.sm,
+    borderRadius: 22,
+  },
+  cardLight: {
     shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 24,
+    shadowOpacity: 0.18,
+    shadowRadius: 30,
     shadowOffset: { width: 0, height: 12 },
-    elevation: 8,
+    elevation: 10,
+  },
+  cardDark: {
+    borderWidth: StyleSheet.hairlineWidth,
   },
   closeBtn: {
     position: 'absolute',
-    top: 10,
-    right: 10,
+    top: Spacing.md,
+    right: Spacing.md,
     width: 30,
     height: 30,
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
     zIndex: 2,
   },
   headline: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 4,
+    marginBottom: Spacing.xs,
+    paddingRight: Spacing['2xl'],
   },
   sub: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.xl,
   },
   bullets: {
-    gap: Spacing.md,
-    marginBottom: Spacing.lg,
+    gap: Spacing.lg,
+    marginBottom: Spacing.xl,
   },
   bulletRow: {
     flexDirection: 'row',
@@ -264,35 +260,28 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   bulletIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: Radii.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   bulletText: { flex: 1 },
-  bulletTitle: { fontSize: 13, fontWeight: '700' },
-  bulletBody: { fontSize: 12, lineHeight: 16 },
+  bulletTitle: { fontWeight: '600' },
 
   actions: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
+    gap: Spacing.xs,
   },
-  secondaryBtn: {
-    flex: 1,
-    height: 46,
-    borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryBtnText: { fontSize: 13, fontWeight: '600' },
   primaryBtn: {
-    flex: 1.4,
-    height: 46,
-    borderRadius: Radii.pill,
+    height: 50,
+    borderRadius: Radii.button,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  primaryBtnText: { ...Type.headline, color: '#FFFFFF' },
+  secondaryBtn: {
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

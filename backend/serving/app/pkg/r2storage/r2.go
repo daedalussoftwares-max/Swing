@@ -134,15 +134,10 @@ func NormalizeImageContentType(raw string) (string, error) {
 	}
 }
 
+// NormalizeStatusContentType: stories are images only (videos are not a
+// supported asset type).
 func NormalizeStatusContentType(raw string) (string, error) {
-	if ct, err := NormalizeImageContentType(raw); err == nil {
-		return ct, nil
-	}
-	ct := strings.ToLower(strings.TrimSpace(raw))
-	if ct == "video/mp4" || ct == "video/quicktime" {
-		return "video/mp4", nil
-	}
-	return "", ErrInvalidMIME
+	return NormalizeImageContentType(raw)
 }
 
 func NormalizeChatContentType(raw string) (string, error) {

@@ -26,7 +26,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionSheet, type ActionSheetItem } from '@/components/action-sheet';
 import { ReportSheet } from '@/components/report-sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { type ApiPublicProfile, getUserProfile } from '@/lib/api/chats-api';
 import { ApiError } from '@/lib/api/client';
@@ -145,18 +145,18 @@ export default function UserProfileScreen() {
         <View style={styles.notFound}>
           {error ? (
             <>
-              <ThemedText style={styles.notFoundText}>
+              <ThemedText variant="body" style={styles.notFoundText}>
                 {error === 'not-found' ? 'User not found.' : "Couldn't load this profile."}
               </ThemedText>
               {error === 'failed' ? (
                 <Pressable onPress={() => void load()}>
-                  <ThemedText style={{ color: c.tint, marginTop: Spacing.md }}>
+                  <ThemedText variant="body" style={{ color: c.tint, marginTop: Spacing.md }}>
                     Try again
                   </ThemedText>
                 </Pressable>
               ) : null}
               <Pressable onPress={() => router.back()}>
-                <ThemedText style={{ color: c.textMuted, marginTop: Spacing.md }}>
+                <ThemedText variant="body" style={{ color: c.textMuted, marginTop: Spacing.md }}>
                   Go back
                 </ThemedText>
               </Pressable>
@@ -221,10 +221,12 @@ export default function UserProfileScreen() {
     [user.city, user.country ? withFlag(user.country) : null].filter(Boolean).join(', ') || null,
   ].filter(Boolean);
 
+  const pageBg = scheme === 'dark' ? c.background : c.surfaceAlt;
+
   return (
     <SafeAreaView
       edges={['top']}
-      style={[styles.root, { backgroundColor: c.background }]}
+      style={[styles.root, { backgroundColor: pageBg }]}
     >
       {/* Top bar — back + overflow menu. Lives in the normal flex flow
           (NOT position-absolute) so iOS hit-testing routes taps straight
@@ -237,12 +239,12 @@ export default function UserProfileScreen() {
           style={({ pressed }) => [
             styles.backButton,
             {
-              backgroundColor: c.surfaceAlt,
-              opacity: pressed ? 0.7 : 1,
+              backgroundColor: c.surface,
+              opacity: pressed ? PRESSED_OPACITY : 1,
             },
           ]}
         >
-          <Ionicons name="chevron-back" size={22} color={c.text} />
+          <Ionicons name="chevron-back" size={22} color={c.tint} />
         </Pressable>
         {!isMe ? (
           <Pressable
@@ -251,12 +253,12 @@ export default function UserProfileScreen() {
             style={({ pressed }) => [
               styles.moreButton,
               {
-                backgroundColor: c.surfaceAlt,
-                opacity: pressed ? 0.7 : 1,
+                backgroundColor: c.surface,
+                opacity: pressed ? PRESSED_OPACITY : 1,
               },
             ]}
           >
-            <Ionicons name="ellipsis-horizontal" size={20} color={c.text} />
+            <Ionicons name="ellipsis-horizontal" size={20} color={c.tint} />
           </Pressable>
         ) : null}
       </View>
@@ -270,7 +272,7 @@ export default function UserProfileScreen() {
           <View
             style={[
               styles.bigAvatar,
-              { backgroundColor: c.tintMuted, borderColor: c.surface },
+              { backgroundColor: c.tintMuted },
             ]}
           >
             {user.avatarUrl ? (
@@ -291,20 +293,22 @@ export default function UserProfileScreen() {
               <View
                 style={[
                   styles.onlineDot,
-                  { backgroundColor: c.success, borderColor: c.background },
+                  { backgroundColor: c.success, borderColor: pageBg },
                 ]}
               />
             ) : null}
           </View>
 
-          <ThemedText style={styles.name}>{user.name}</ThemedText>
+          <ThemedText variant="title2" style={styles.name}>
+            {user.name}
+          </ThemedText>
           {user.username ? (
-            <ThemedText style={[styles.subname, { color: c.textMuted }]}>
+            <ThemedText variant="subheadline" style={{ color: c.textMuted }}>
               @{user.username}
             </ThemedText>
           ) : null}
           {meta.length > 0 ? (
-            <ThemedText style={[styles.subname, { color: c.textMuted }]}>
+            <ThemedText variant="subheadline" style={{ color: c.textMuted }}>
               {meta.join(' · ')}
             </ThemedText>
           ) : null}
@@ -312,19 +316,19 @@ export default function UserProfileScreen() {
           {blocked ? (
             <View style={styles.presenceRow}>
               <Ionicons name="ban-outline" size={13} color={c.danger} />
-              <ThemedText style={[styles.presenceText, { color: c.danger }]}>
+              <ThemedText variant="footnote" style={[styles.presenceText, { color: c.danger }]}>
                 Blocked
               </ThemedText>
             </View>
           ) : online ? (
             <View style={styles.presenceRow}>
               <View style={[styles.miniDot, { backgroundColor: c.success }]} />
-              <ThemedText style={[styles.presenceText, { color: c.success }]}>
+              <ThemedText variant="footnote" style={[styles.presenceText, { color: c.success }]}>
                 Online now
               </ThemedText>
             </View>
           ) : user.lastActiveAt ? (
-            <ThemedText style={[styles.presenceText, { color: c.textMuted }]}>
+            <ThemedText variant="footnote" style={[styles.presenceText, { color: c.textMuted }]}>
               Active {timeAgo(user.lastActiveAt)}
             </ThemedText>
           ) : null}
@@ -334,21 +338,23 @@ export default function UserProfileScreen() {
               onPress={() => router.push(`/chat/${chatId}`)}
               style={({ pressed }) => [
                 styles.primaryButton,
-                { backgroundColor: c.tint, opacity: pressed ? 0.85 : 1 },
+                { backgroundColor: pressed ? c.tintPressed : c.tint },
               ]}
             >
-              <Ionicons name="chatbubble-ellipses" size={18} color="#fff" />
-              <ThemedText style={styles.primaryButtonText}>Message</ThemedText>
+              <Ionicons name="chatbubble-ellipses" size={18} color="#FFFFFF" />
+              <ThemedText variant="headline" style={styles.primaryButtonText}>
+                Message
+              </ThemedText>
             </Pressable>
           ) : !isMe && blocked ? (
             <Pressable
               onPress={toggleBlock}
               style={({ pressed }) => [
                 styles.secondaryButton,
-                { borderColor: c.tint, opacity: pressed ? 0.7 : 1 },
+                { backgroundColor: c.surface, opacity: pressed ? PRESSED_OPACITY : 1 },
               ]}
             >
-              <ThemedText style={[styles.secondaryButtonText, { color: c.tint }]}>
+              <ThemedText variant="headline" style={{ color: c.tint }}>
                 Unblock
               </ThemedText>
             </Pressable>
@@ -360,13 +366,13 @@ export default function UserProfileScreen() {
           <View
             style={[
               styles.card,
-              { backgroundColor: c.surface, borderColor: c.border },
+              { backgroundColor: c.surface },
             ]}
           >
-            <ThemedText style={[styles.cardTitle, { color: c.textMuted }]}>
+            <ThemedText variant="footnote" style={{ color: c.textMuted }}>
               About
             </ThemedText>
-            <ThemedText style={styles.bio}>{user.bio}</ThemedText>
+            <ThemedText variant="body">{user.bio}</ThemedText>
           </View>
         ) : null}
 
@@ -375,10 +381,10 @@ export default function UserProfileScreen() {
           <View
             style={[
               styles.card,
-              { backgroundColor: c.surface, borderColor: c.border },
+              { backgroundColor: c.surface },
             ]}
           >
-            <ThemedText style={[styles.cardTitle, { color: c.textMuted }]}>
+            <ThemedText variant="footnote" style={{ color: c.textMuted }}>
               Interests
             </ThemedText>
             <View style={styles.tagsRow}>
@@ -387,13 +393,11 @@ export default function UserProfileScreen() {
                   key={interest}
                   style={[
                     styles.tag,
-                    {
-                      backgroundColor: c.tintMuted,
-                      borderColor: c.borderStrong,
-                    },
+                    { backgroundColor: c.tintMuted },
                   ]}
                 >
                   <ThemedText
+                    variant="subheadline"
                     style={[styles.tagText, { color: c.tintPressed }]}
                   >
                     {interest}
@@ -408,7 +412,7 @@ export default function UserProfileScreen() {
         <View
           style={[
             styles.card,
-            { backgroundColor: c.surface, borderColor: c.border },
+            { backgroundColor: c.surface },
           ]}
         >
           <View style={styles.statsRow}>
@@ -432,8 +436,8 @@ export default function UserProfileScreen() {
 
         {/* Footer hint */}
         <View style={styles.footerHint}>
-          <Ionicons name="shield-checkmark-outline" size={16} color={c.textSubtle} />
-          <ThemedText style={[styles.footerHintText, { color: c.textSubtle }]}>
+          <Ionicons name="shield-checkmark-outline" size={14} color={c.textMuted} />
+          <ThemedText variant="footnote" style={[styles.footerHintText, { color: c.textMuted }]}>
             Be kind. Swing has zero tolerance for harassment.
           </ThemedText>
         </View>
@@ -476,8 +480,8 @@ function Stat({
   return (
     <View style={styles.stat}>
       <Ionicons name={icon} size={20} color={color} />
-      <ThemedText style={styles.statValue}>{value}</ThemedText>
-      <ThemedText style={[styles.statLabel, { color: labelColor }]}>
+      <ThemedText variant="headline">{value}</ThemedText>
+      <ThemedText variant="footnote" style={{ color: labelColor }}>
         {label}
       </ThemedText>
     </View>
@@ -511,98 +515,88 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.xs,
     paddingBottom: Spacing.xs,
   },
   backButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   moreButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   scrollContent: {
     paddingTop: Spacing.sm,
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing['3xl'],
     gap: Spacing.lg,
   },
   hero: {
     alignItems: 'center',
-    paddingTop: Spacing.lg,
-    gap: 4,
+    paddingTop: Spacing.sm,
+    gap: 2,
   },
   bigAvatar: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 96,
+    height: 96,
+    borderRadius: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 4,
     marginBottom: Spacing.md,
     position: 'relative',
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
   },
   bigAvatarImage: {
     width: '100%',
     height: '100%',
-    borderRadius: 56,
+    borderRadius: 48,
   },
   bigAvatarInitial: {
-    fontSize: 40,
-    lineHeight: 44,
-    fontWeight: '700',
+    ...Type.title1,
+    fontSize: 34,
+    lineHeight: 40,
     includeFontPadding: false,
     textAlign: 'center',
     textAlignVertical: 'center',
   },
   onlineDot: {
     position: 'absolute',
-    bottom: 8,
-    right: 8,
+    bottom: 4,
+    right: 4,
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 3,
   },
   name: {
-    fontSize: 26,
-    fontWeight: '700',
+    textAlign: 'center',
   },
   primaryButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: Spacing.sm,
-    marginTop: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: 12,
-    borderRadius: Radii.pill,
+    marginTop: Spacing.lg,
+    alignSelf: 'stretch',
+    height: 50,
+    borderRadius: Radii.button,
   },
-  primaryButtonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  primaryButtonText: { color: '#FFFFFF' },
   secondaryButton: {
-    marginTop: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: 10,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-  },
-  secondaryButtonText: { fontSize: 15, fontWeight: '600' },
-  subname: {
-    fontSize: 14,
-    marginTop: 2,
+    marginTop: Spacing.lg,
+    alignSelf: 'stretch',
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radii.button,
   },
   presenceRow: {
     flexDirection: 'row',
@@ -616,39 +610,25 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   presenceText: {
-    fontSize: 13,
     fontWeight: '500',
   },
   card: {
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.button,
     padding: Spacing.lg,
     gap: Spacing.sm,
-  },
-  cardTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  bio: {
-    fontSize: 15,
-    lineHeight: 22,
   },
   tagsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.sm,
-    marginTop: 4,
+    marginTop: Spacing.xs,
   },
   tag: {
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   tagText: {
-    fontSize: 12,
     fontWeight: '600',
   },
   statsRow: {
@@ -658,35 +638,31 @@ const styles = StyleSheet.create({
   stat: {
     flex: 1,
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
   },
   statDivider: {
     width: StyleSheet.hairlineWidth,
     alignSelf: 'stretch',
-  },
-  statValue: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  statLabel: {
-    fontSize: 12,
   },
   footerHint: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
   },
   footerHintText: {
-    fontSize: 12,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   notFound: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: Spacing['2xl'],
   },
   notFoundText: {
-    fontSize: 16,
+    textAlign: 'center',
   },
 });

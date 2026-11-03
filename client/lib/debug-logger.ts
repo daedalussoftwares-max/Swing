@@ -1,8 +1,10 @@
 /**
- * Dev/QA diagnostics — off in production unless SWING_DEBUG_ERRORS=true at build time.
+ * Failure diagnostics: every failure is logged through the central logger
+ * (lib/logger) and kept in a small ring buffer for on-screen debug info.
  */
 import { DEBUG_ERRORS_ENABLED } from '@/lib/env';
 import { ApiError } from '@/lib/api/client';
+import { getLogger } from '@/lib/logger';
 
 export type FailureKind = 'api' | 'ws' | 'auth' | 'unknown';
 
@@ -27,16 +29,13 @@ function push(record: FailureRecord) {
 export function logFailure(record: Omit<FailureRecord, 'at'>) {
   const full: FailureRecord = { ...record, at: new Date().toISOString() };
   push(full);
-  if (!DEBUG_ERRORS_ENABLED) return;
-  const parts = [
-    `[Swing ${full.kind}]`,
-    full.code,
-    full.path,
-    full.status != null ? `status=${full.status}` : null,
-    full.requestId ? `request_id=${full.requestId}` : null,
-    full.message,
-  ].filter(Boolean);
-  console.warn(parts.join(' '));
+  getLogger(full.kind)
+    .child({ request_id: full.requestId })
+    .warn(full.message, {
+      ...(full.code ? { code: full.code } : {}),
+      ...(full.path ? { path: full.path } : {}),
+      ...(full.status != null ? { status: full.status } : {}),
+    });
 }
 
 export function recentFailures(): FailureRecord[] {

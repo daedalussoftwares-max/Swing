@@ -1,4 +1,4 @@
-package com.rahulsaw.swing
+package com.daedalus.swing
 
 import android.app.Application
 import android.app.NotificationChannel

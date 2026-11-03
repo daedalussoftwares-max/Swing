@@ -84,21 +84,29 @@ import {
   type ActionSheetItem,
 } from '@/components/action-sheet';
 import { ChatActionMenu } from '@/components/chat-action-menu';
+import { ReportSheet } from '@/components/report-sheet';
 import { ImageViewerModal } from '@/components/image-viewer-modal';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useRefreshOnAppActive } from '@/hooks/use-refresh-on-app-active';
 import { useAuth } from '@/lib/auth-context';
 import { useChat, useChatsActions } from '@/lib/chats-context';
 import { isLocalMediaUri, refreshMediaViewUrl } from '@/lib/upload-media';
 import type { ChatMessage } from '@/types/chat';
+import { getLogger } from '@/lib/logger';
+
+const chatLog = getLogger('chat.screen');
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '🙏'];
 
 /** Cap on the multiline input's height. Past this the input scrolls
  *  internally so the chat list above stays visible. */
 const MAX_INPUT_HEIGHT = 110;
+/** Single-line composer field height (iOS Messages: 36pt). */
+const COMPOSER_HEIGHT = 36;
+/** iOS Messages bubble corner radius. */
+const BUBBLE_RADIUS = 18;
 /** Horizontal drag distance (px) past which a swipe commits to a reply. */
 const SWIPE_REPLY_THRESHOLD = 60;
 /** Maximum visual translation the bubble can travel during a swipe. */
@@ -109,6 +117,8 @@ const TYPING_THROTTLE_MS = 3_000;
 const TYPING_IDLE_MS = 3_000;
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
+/** iOS systemBlue — "Seen" receipts. */
+const SEEN_BLUE = '#007AFF';
 
 type ActiveMessage = { id: string; isMine: boolean } | null;
 type EditingMessage = { id: string; originalText: string } | null;
@@ -173,6 +183,7 @@ export default function ChatScreen() {
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   // Show the chat-level action sheet (three-dots in header).
   const [showChatActions, setShowChatActions] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   // A view-once voice note the recipient just opened (playing right now).
   const [onceAudio, setOnceAudio] = useState<{ messageId: string; url: string } | null>(
     null,
@@ -403,7 +414,7 @@ export default function ChatScreen() {
       }, 200);
       return true;
     } catch (e) {
-      console.warn('Failed to start recording', e);
+      chatLog.error('Failed to start recording', e);
       Alert.alert('Could not record', 'The microphone is unavailable right now.');
       return false;
     }
@@ -423,7 +434,7 @@ export default function ChatScreen() {
       try {
         uri = (await recorder.stop()).uri;
       } catch (e) {
-        console.warn('Failed to stop recording', e);
+        chatLog.error('Failed to stop recording', e);
         if (action === 'send') {
           Alert.alert('Recording failed', 'Please try recording again.');
         }
@@ -483,8 +494,11 @@ export default function ChatScreen() {
           ) : (
             <>
               <ThemedText style={styles.notFoundText}>Chat not found.</ThemedText>
-              <Pressable onPress={() => router.back()}>
-                <ThemedText style={{ color: c.tint, marginTop: Spacing.md }}>
+              <Pressable
+                onPress={() => router.back()}
+                style={({ pressed }) => pressed && { opacity: PRESSED_OPACITY }}
+              >
+                <ThemedText variant="body" style={{ color: c.tint, marginTop: Spacing.md }}>
                   Go back
                 </ThemedText>
               </Pressable>
@@ -535,7 +549,15 @@ export default function ChatScreen() {
     ]);
   };
 
+  const handleReport = () => {
+    closeLongPress();
+    // Open after the long-press modal has dismissed (stacked modals drop).
+    setTimeout(() => setReportOpen(true), 300);
+  };
+
   const handlePickReaction = (m: ChatMessage, emoji: string) => {
+    // Only the receiver reacts (the server rejects reactions to own messages).
+    if (m.authorId === 'me') return;
     Haptics.selectionAsync();
     addReaction(chat.id, m.id, emoji);
     closeLongPress();
@@ -561,12 +583,25 @@ export default function ChatScreen() {
       style={[styles.root, { backgroundColor: c.background }]}
     >
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: c.border }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={26} color={c.text} />
+      <View
+        style={[
+          styles.header,
+          { borderBottomColor: c.border, backgroundColor: c.surface },
+        ]}
+      >
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={12}
+          style={({ pressed }) => [styles.headerBack, pressed && { opacity: PRESSED_OPACITY }]}
+          accessibilityLabel="Back"
+        >
+          <Ionicons name="chevron-back" size={28} color={c.tint} />
         </Pressable>
 
-        <Pressable onPress={openPartnerProfile} style={styles.headerCenter}>
+        <Pressable
+          onPress={openPartnerProfile}
+          style={({ pressed }) => [styles.headerCenter, pressed && { opacity: PRESSED_OPACITY }]}
+        >
           <View style={[styles.headerAvatar, { backgroundColor: c.tintMuted }]}>
             {chat.partner.avatarUrl ? (
               <Image
@@ -591,10 +626,12 @@ export default function ChatScreen() {
             ) : null}
           </View>
           <View style={styles.headerNameWrap}>
-            <ThemedText style={styles.headerName} numberOfLines={1}>
+            <ThemedText variant="headline" numberOfLines={1}>
               {chat.partner.name}
             </ThemedText>
             <ThemedText
+              variant="caption1"
+              numberOfLines={1}
               style={[
                 styles.headerSub,
                 { color: chat.partnerTyping ? c.tint : c.textMuted },
@@ -609,8 +646,13 @@ export default function ChatScreen() {
           </View>
         </Pressable>
 
-        <Pressable hitSlop={12} onPress={() => setShowChatActions(true)}>
-          <Ionicons name="ellipsis-vertical" size={22} color={c.text} />
+        <Pressable
+          hitSlop={12}
+          onPress={() => setShowChatActions(true)}
+          style={({ pressed }) => pressed && { opacity: PRESSED_OPACITY }}
+          accessibilityLabel="Chat options"
+        >
+          <Ionicons name="ellipsis-horizontal-circle" size={26} color={c.tint} />
         </Pressable>
       </View>
 
@@ -622,7 +664,10 @@ export default function ChatScreen() {
           </View>
         ) : messages.length === 0 && !chat.partnerTyping ? (
           <Pressable style={styles.listPlaceholder} onPress={Keyboard.dismiss}>
-            <ThemedText style={[styles.emptyThread, { color: c.textMuted }]}>
+            <ThemedText
+              variant="subheadline"
+              style={[styles.emptyThread, { color: c.textMuted }]}
+            >
               No messages yet. Say hi!
             </ThemedText>
           </Pressable>
@@ -664,9 +709,8 @@ export default function ChatScreen() {
               onCancel={cancelReply}
               tint={c.tint}
               surface={c.surfaceAlt}
-              border={c.border}
               text={c.text}
-              muted={c.textMuted}
+              muted={c.textSubtle}
             />
           ) : null}
 
@@ -678,28 +722,28 @@ export default function ChatScreen() {
               ]}
             >
               <Ionicons name="create-outline" size={16} color={c.tint} />
-              <ThemedText style={[styles.editingText, { color: c.text }]}>
+              <ThemedText variant="footnote" style={[styles.editingText, { color: c.text }]}>
                 Editing message
               </ThemedText>
               <Pressable onPress={cancelEdit} hitSlop={8}>
-                <Ionicons name="close" size={18} color={c.textMuted} />
+                <Ionicons name="close-circle" size={18} color={c.textSubtle} />
               </Pressable>
             </View>
           ) : null}
 
           {chat.isBlocked ? (
             <View style={styles.blockedBar}>
-              <ThemedText style={[styles.blockedText, { color: c.textMuted }]}>
+              <ThemedText variant="footnote" style={[styles.blockedText, { color: c.textMuted }]}>
                 You blocked {chat.partner.name}. You can't message them.
               </ThemedText>
               <Pressable
                 onPress={() => unblockChat(chat.id)}
                 style={({ pressed }) => [
                   styles.unblockButton,
-                  { borderColor: c.tint, opacity: pressed ? 0.7 : 1 },
+                  { backgroundColor: c.surfaceAlt, opacity: pressed ? PRESSED_OPACITY : 1 },
                 ]}
               >
-                <ThemedText style={[styles.unblockText, { color: c.tint }]}>
+                <ThemedText variant="headline" style={{ color: c.tint }}>
                   Unblock
                 </ThemedText>
               </Pressable>
@@ -730,6 +774,7 @@ export default function ChatScreen() {
           onCopy={() => handleCopy(activeMessageObj)}
           onEdit={() => handleEdit(activeMessageObj)}
           onDelete={() => handleDelete(activeMessageObj)}
+          onReport={handleReport}
         />
       ) : null}
 
@@ -809,6 +854,14 @@ export default function ChatScreen() {
         visible={showChatActions}
         onClose={() => setShowChatActions(false)}
         popOnDelete
+      />
+
+      <ReportSheet
+        visible={reportOpen}
+        userId={chat.partner.id}
+        userName={chat.partner.name}
+        chatId={chat.id}
+        onClose={() => setReportOpen(false)}
       />
     </SafeAreaView>
   );
@@ -1074,7 +1127,7 @@ const Composer = memo(
             style={styles.composerIcon}
             accessibilityLabel="Delete recording"
           >
-            <Ionicons name="trash-outline" size={24} color={c.danger} />
+            <Ionicons name="trash-outline" size={22} color={c.danger} />
           </Pressable>
           <View
             style={[
@@ -1083,10 +1136,10 @@ const Composer = memo(
             ]}
           >
             <RecDot color={c.danger} />
-            <ThemedText style={[styles.recordingTimer, { color: c.text }]}>
+            <ThemedText variant="subheadline" style={[styles.recordingTimer, { color: c.text }]}>
               {formatDuration(recordMs)}
             </ThemedText>
-            <ThemedText style={[styles.recordingHint, { color: c.textMuted }]}>
+            <ThemedText variant="footnote" style={{ color: c.textMuted }}>
               Recording…
             </ThemedText>
           </View>
@@ -1107,6 +1160,7 @@ const Composer = memo(
             accessibilityState={{ selected: viewOnce }}
           >
             <ThemedText
+              variant="footnote"
               style={[styles.onceToggleText, { color: viewOnce ? '#fff' : c.textMuted }]}
             >
               1
@@ -1118,7 +1172,7 @@ const Composer = memo(
             style={[styles.sendButton, { backgroundColor: c.tint }]}
             accessibilityLabel="Send voice message"
           >
-            <Ionicons name="send" size={18} color="#fff" />
+            <Ionicons name="arrow-up" size={20} color="#fff" />
           </Pressable>
         </View>
       );
@@ -1132,7 +1186,7 @@ const Composer = memo(
             exiting={FadeOut.duration(200)}
             style={[styles.recordHintBubble, { backgroundColor: c.text }]}
           >
-            <ThemedText style={[styles.recordHintText, { color: c.background }]}>
+            <ThemedText variant="footnote" style={[styles.recordHintText, { color: c.background }]}>
               {hint}
             </ThemedText>
           </Animated.View>
@@ -1141,34 +1195,39 @@ const Composer = memo(
           {mode === 'hold' ? (
             <View key="rec" style={styles.holdBar}>
               <RecDot color={c.danger} />
-              <ThemedText style={[styles.recordingTimer, { color: c.text }]}>
+              <ThemedText variant="subheadline" style={[styles.recordingTimer, { color: c.text }]}>
                 {formatDuration(recordMs)}
               </ThemedText>
               <Animated.View style={[styles.slideCancel, slideStyle]}>
                 <Ionicons name="chevron-back" size={16} color={c.textMuted} />
-                <ThemedText style={[styles.recordingHint, { color: c.textMuted }]}>
+                <ThemedText variant="footnote" style={{ color: c.textMuted }}>
                   Slide to cancel
                 </ThemedText>
               </Animated.View>
             </View>
           ) : (
             <View key="input" style={styles.inputRow}>
-              <Pressable onPress={onPickImage} hitSlop={8} style={styles.composerIcon}>
-                <Ionicons name="image-outline" size={26} color={c.textMuted} />
+              <Pressable
+                onPress={onPickImage}
+                hitSlop={8}
+                style={({ pressed }) => [styles.composerIcon, pressed && { opacity: PRESSED_OPACITY }]}
+                accessibilityLabel="Attach photo"
+              >
+                <Ionicons name="image-outline" size={26} color={c.icon} />
               </Pressable>
 
               <View
                 style={[
                   styles.inputWrap,
-                  { backgroundColor: c.surfaceAlt, borderColor: c.border },
+                  { backgroundColor: c.background, borderColor: c.borderStrong },
                 ]}
               >
                 <TextInput
                   ref={inputRef}
                   value={text}
                   onChangeText={onChangeText}
-                  placeholder={editing ? 'Edit message…' : 'Message…'}
-                  placeholderTextColor={c.textSubtle}
+                  placeholder={editing ? 'Edit message' : 'Message'}
+                  placeholderTextColor={c.textMuted}
                   style={[styles.input, { color: c.text }]}
                   multiline
                   scrollEnabled
@@ -1183,11 +1242,16 @@ const Composer = memo(
               key="send"
               onPress={submit}
               hitSlop={8}
-              style={[styles.sendButton, { backgroundColor: hasText ? c.tint : c.surfaceAlt }]}
+              style={({ pressed }) => [
+                styles.sendButton,
+                { backgroundColor: hasText ? c.tint : c.surfaceAlt },
+                pressed && { opacity: PRESSED_OPACITY },
+              ]}
+              accessibilityLabel={editing ? 'Save edit' : 'Send'}
             >
               <Ionicons
-                name={editing ? 'checkmark' : 'send'}
-                size={18}
+                name={editing ? 'checkmark' : 'arrow-up'}
+                size={20}
                 color={hasText ? '#fff' : c.textMuted}
               />
             </Pressable>
@@ -1219,7 +1283,7 @@ const Composer = memo(
                   micStyle,
                 ]}
               >
-                <Ionicons name="mic" size={20} color={mode === 'hold' ? '#fff' : c.tint} />
+                <Ionicons name="mic" size={18} color={mode === 'hold' ? '#fff' : c.tint} />
               </Animated.View>
             </View>
           )}
@@ -1510,13 +1574,13 @@ const MessageBubble = memo(function MessageBubble({
           isMe ? styles.bubbleMe : styles.bubbleThem,
           (message.kind !== 'image' || isDeleted || isLocked || isDestroyed || isSenderSealed) && {
             backgroundColor: isDeleted
-              ? c.surfaceAlt
+              ? 'transparent'
               : isMe
                 ? c.tint
-                : c.surface,
+                : c.surfaceAlt,
             opacity: isFailed ? 0.6 : 1,
-            borderColor: c.border,
-            borderWidth: isDeleted || !isMe ? StyleSheet.hairlineWidth : 0,
+            borderColor: c.borderStrong,
+            borderWidth: isDeleted ? StyleSheet.hairlineWidth : 0,
           },
         ]}
       >
@@ -1533,7 +1597,7 @@ const MessageBubble = memo(function MessageBubble({
         {isDeleted ? (
           <View style={styles.deletedRow}>
             <Ionicons name="ban-outline" size={14} color={c.textMuted} />
-            <ThemedText style={[styles.deletedText, { color: c.textMuted }]}>
+            <ThemedText variant="subheadline" style={[styles.deletedText, { color: c.textMuted }]}>
               Unsent
             </ThemedText>
           </View>
@@ -1586,6 +1650,9 @@ const MessageBubble = memo(function MessageBubble({
                 <ActivityIndicator color="#fff" />
               </View>
             ) : null}
+            <View style={styles.imageTime} pointerEvents="none">
+              <BubbleTime iso={message.createdAt} color="#fff" />
+            </View>
           </View>
         ) : message.kind === 'audio' && message.audioUri ? (
           <AudioBubble
@@ -1598,12 +1665,22 @@ const MessageBubble = memo(function MessageBubble({
             barBg={isMe ? 'rgba(255,255,255,0.25)' : c.borderStrong}
           />
         ) : (
-          <ThemedText
-            style={[styles.bubbleText, { color: isMe ? '#fff' : c.text }]}
-          >
-            {message.text}
-          </ThemedText>
+          <View style={styles.textRow}>
+            <ThemedText
+              variant="body"
+              style={[styles.textBody, { color: isMe ? '#fff' : c.text }]}
+            >
+              {message.text}
+            </ThemedText>
+            <BubbleTime iso={message.createdAt} color={isMe ? 'rgba(255,255,255,0.75)' : c.textMuted} />
+          </View>
         )}
+        {/* Time for non-text bubbles (voice, view-once, unsent). */}
+        {!isDeleted && message.kind !== 'text' && !(message.kind === 'image' && message.imageUri && !isLocked && !isDestroyed && !isSenderSealed) ? (
+          <View style={styles.metaRow}>
+            <BubbleTime iso={message.createdAt} color={isMe ? 'rgba(255,255,255,0.75)' : c.textMuted} />
+          </View>
+        ) : null}
       </Pressable>
 
         {hasReaction ? (
@@ -1623,7 +1700,7 @@ const MessageBubble = memo(function MessageBubble({
 
       {/* "edited" tag — kept subtle. */}
       {!isDeleted && message.editedAt && message.kind === 'text' ? (
-        <ThemedText style={[styles.editedTag, { color: c.textMuted }]}>
+        <ThemedText variant="caption2" style={[styles.editedTag, { color: c.textMuted }]}>
           edited
         </ThemedText>
       ) : null}
@@ -1639,6 +1716,26 @@ const MessageBubble = memo(function MessageBubble({
     </View>
   );
 });
+
+// ===========================================================================
+// BubbleTime — small "4:05 PM" stamp inside each bubble.
+// ===========================================================================
+
+function formatBubbleTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+function BubbleTime({ iso, color }: { iso: string; color: string }) {
+  const label = formatBubbleTime(iso);
+  if (!label) return null;
+  return (
+    <ThemedText variant="caption2" style={[styles.bubbleTime, { color }]}>
+      {label}
+    </ThemedText>
+  );
+}
 
 // ===========================================================================
 // ViewOnceLocked — receiver-side "Tap to view" tile for view-once media.
@@ -1684,10 +1781,10 @@ function ViewOnceLocked({
         />
       </View>
       <View style={styles.viewOnceLockedText}>
-        <ThemedText style={[styles.viewOnceLockedTitle, { color: tint }]}>
+        <ThemedText variant="subheadline" style={[styles.viewOnceLockedTitle, { color: tint }]}>
           {title}
         </ThemedText>
-        <ThemedText style={[styles.viewOnceLockedSub, { color: mutedColor }]}>
+        <ThemedText variant="caption1" style={[styles.viewOnceLockedSub, { color: mutedColor }]}>
           {subtitle}
         </ThemedText>
       </View>
@@ -1726,7 +1823,7 @@ function ViewOnceTombstone({
         size={14}
         color={iconColor}
       />
-      <ThemedText style={[styles.tombstoneText, { color: textColor }]}>
+      <ThemedText variant="footnote" style={[styles.tombstoneText, { color: textColor }]}>
         {label}
       </ThemedText>
     </View>
@@ -1748,12 +1845,14 @@ function QuotedMessage({
   accentColor: string;
   mutedColor: string;
 }) {
+  const scheme = useColorScheme() ?? 'light';
+  const c = Colors[scheme];
   const preview = quoted.deletedAt
     ? 'Unsent message'
     : quoted.kind === 'image'
-      ? '📷 Photo'
+      ? 'Photo'
       : quoted.kind === 'audio'
-        ? '🎤 Voice message'
+        ? 'Voice message'
         : quoted.text;
   const author = quoted.authorId === 'me' ? 'You' : 'Them';
 
@@ -1763,18 +1862,17 @@ function QuotedMessage({
         styles.quoteWrap,
         {
           borderLeftColor: accentColor,
-          backgroundColor: isMe
-            ? 'rgba(255,255,255,0.15)'
-            : 'rgba(0,0,0,0.04)',
+          backgroundColor: isMe ? 'rgba(255,255,255,0.18)' : c.background,
         },
       ]}
     >
-      <ThemedText style={[styles.quoteAuthor, { color: accentColor }]}>
+      <ThemedText variant="caption1" style={[styles.quoteAuthor, { color: accentColor }]}>
         {author}
       </ThemedText>
       <ThemedText
+        variant="footnote"
         numberOfLines={2}
-        style={[styles.quoteText, { color: mutedColor }]}
+        style={{ color: mutedColor }}
       >
         {preview}
       </ThemedText>
@@ -1879,7 +1977,7 @@ function AudioBubble({
           );
         })}
       </Pressable>
-      <ThemedText style={[styles.audioDuration, { color: mutedTint }]}>
+      <ThemedText variant="caption1" style={[styles.audioDuration, { color: mutedTint }]}>
         {formatDuration(st.active && st.positionMs > 0 ? st.positionMs : totalMs)}
       </ThemedText>
     </View>
@@ -1946,6 +2044,8 @@ function StatusLabel({
   mutedColor: string;
   hasReaction?: boolean;
 }) {
+  const scheme = useColorScheme() ?? 'light';
+  const dangerColor = Colors[scheme].danger;
   let label: string;
   let icon: keyof typeof Ionicons.glyphMap;
   let color = mutedColor;
@@ -1954,7 +2054,7 @@ function StatusLabel({
     case 'failed':
       label = 'Not sent · Tap to retry or delete';
       icon = 'alert-circle';
-      color = '#EF4444';
+      color = dangerColor;
       break;
     case 'sending':
       label = 'Sending…';
@@ -1972,7 +2072,7 @@ function StatusLabel({
     default:
       label = 'Seen';
       icon = 'checkmark-done';
-      color = '#3B82F6';
+      color = SEEN_BLUE;
       break;
   }
 
@@ -1983,8 +2083,10 @@ function StatusLabel({
         hasReaction && styles.statusLabelRowWithReaction,
       ]}
     >
-      <Ionicons name={icon} size={12} color={color} />
-      <ThemedText style={[styles.statusLabelText, { color }]}>{label}</ThemedText>
+      <Ionicons name={icon} size={11} color={color} />
+      <ThemedText variant="caption2" style={[styles.statusLabelText, { color }]}>
+        {label}
+      </ThemedText>
     </View>
   );
 }
@@ -2003,11 +2105,7 @@ function TypingBubble() {
           styles.bubble,
           styles.bubbleThem,
           styles.typingBubble,
-          {
-            backgroundColor: c.surface,
-            borderColor: c.border,
-            borderWidth: StyleSheet.hairlineWidth,
-          },
+          { backgroundColor: c.surfaceAlt },
         ]}
       >
         <TypingDot delay={0} color={c.textMuted} />
@@ -2052,6 +2150,7 @@ function LongPressActionMenu({
   onCopy,
   onEdit,
   onDelete,
+  onReport,
 }: {
   message: ChatMessage;
   isMine: boolean;
@@ -2061,6 +2160,7 @@ function LongPressActionMenu({
   onCopy: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onReport: () => void;
 }) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
@@ -2095,18 +2195,23 @@ function LongPressActionMenu({
       destructive: true,
       show: isMine,
     },
+    {
+      icon: 'flag-outline',
+      label: 'Report',
+      onPress: onReport,
+      destructive: true,
+      show: !isMine,
+    },
   ];
 
   return (
     <Modal transparent animationType="fade" onRequestClose={onDismiss}>
       <Pressable style={styles.menuBackdrop} onPress={onDismiss}>
         <View style={styles.menuStack}>
-          {/* Quick reactions row */}
+          {/* Quick reactions row — only on the other person's messages. */}
+          {!isMine ? (
           <View
-            style={[
-              styles.menuReactions,
-              { backgroundColor: c.surface, borderColor: c.border },
-            ]}
+            style={[styles.menuReactions, { backgroundColor: c.surface }]}
           >
             {QUICK_REACTIONS.map((emoji) => (
               <Pressable
@@ -2124,13 +2229,11 @@ function LongPressActionMenu({
               </Pressable>
             ))}
           </View>
+          ) : null}
 
           {/* Actions list */}
           <View
-            style={[
-              styles.menuList,
-              { backgroundColor: c.surface, borderColor: c.border },
-            ]}
+            style={[styles.menuList, { backgroundColor: c.surface }]}
           >
             {actions
               .filter((a) => a.show)
@@ -2147,12 +2250,8 @@ function LongPressActionMenu({
                     { backgroundColor: pressed ? c.surfaceAlt : 'transparent' },
                   ]}
                 >
-                  <Ionicons
-                    name={a.icon}
-                    size={20}
-                    color={a.destructive ? c.danger : c.text}
-                  />
                   <ThemedText
+                    variant="body"
                     style={[
                       styles.menuItemLabel,
                       { color: a.destructive ? c.danger : c.text },
@@ -2160,6 +2259,11 @@ function LongPressActionMenu({
                   >
                     {a.label}
                   </ThemedText>
+                  <Ionicons
+                    name={a.icon}
+                    size={19}
+                    color={a.destructive ? c.danger : c.text}
+                  />
                 </Pressable>
               ))}
           </View>
@@ -2179,7 +2283,6 @@ function ReplyPreviewBar({
   onCancel,
   tint,
   surface,
-  border,
   text,
   muted,
 }: {
@@ -2188,7 +2291,6 @@ function ReplyPreviewBar({
   onCancel: () => void;
   tint: string;
   surface: string;
-  border: string;
   text: string;
   muted: string;
 }) {
@@ -2196,9 +2298,9 @@ function ReplyPreviewBar({
   const body = message.deletedAt
     ? 'Unsent message'
     : message.kind === 'image'
-      ? '📷 Photo'
+      ? 'Photo'
       : message.kind === 'audio'
-        ? '🎤 Voice message'
+        ? 'Voice message'
         : message.text;
 
   return (
@@ -2207,24 +2309,24 @@ function ReplyPreviewBar({
         styles.replyBar,
         {
           backgroundColor: surface,
-          borderColor: border,
           borderLeftColor: tint,
         },
       ]}
     >
       <View style={styles.replyBarText}>
-        <ThemedText style={[styles.replyBarAuthor, { color: tint }]}>
+        <ThemedText variant="footnote" style={[styles.replyBarAuthor, { color: tint }]}>
           Replying to {author}
         </ThemedText>
         <ThemedText
+          variant="subheadline"
           numberOfLines={1}
-          style={[styles.replyBarBody, { color: text }]}
+          style={{ color: text }}
         >
           {body}
         </ThemedText>
       </View>
       <Pressable onPress={onCancel} hitSlop={8} style={styles.replyBarClose}>
-        <Ionicons name="close" size={18} color={muted} />
+        <Ionicons name="close-circle" size={20} color={muted} />
       </Pressable>
     </View>
   );
@@ -2246,20 +2348,26 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
 
   // ── Header ──────────────────────────────────────────────────────────
+  // iOS nav bar: 44pt content row, tinted back chevron, hairline bottom.
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.sm,
+    gap: Spacing.sm,
+    paddingLeft: Spacing.sm,
+    paddingRight: Spacing.lg,
+    minHeight: 52,
+    paddingVertical: Spacing.xs,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerBack: {
+    marginRight: -Spacing.xs,
   },
   headerCenter: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
+    gap: 10,
+    minWidth: 0,
   },
   headerAvatar: {
     width: 36,
@@ -2269,7 +2377,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
-  headerAvatarInitial: { fontSize: 15, fontWeight: '700' },
+  headerAvatarInitial: { ...Type.subheadline, fontWeight: '600' },
   headerAvatarImage: { width: 36, height: 36, borderRadius: 18 },
   headerOnlineDot: {
     position: 'absolute',
@@ -2280,14 +2388,13 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     borderWidth: 2,
   },
-  headerNameWrap: { flex: 1 },
-  headerName: { fontSize: 15, fontWeight: '600' },
-  headerSub: { fontSize: 11, marginTop: 1 },
+  headerNameWrap: { flex: 1, minWidth: 0 },
+  headerSub: { marginTop: 0 },
 
   // ── List ────────────────────────────────────────────────────────────
   list: {
     flexGrow: 1,
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
     paddingBottom: Spacing.lg,
   },
@@ -2298,7 +2405,6 @@ const styles = StyleSheet.create({
   },
   emptyThread: {
     textAlign: 'center',
-    fontSize: 14,
   },
 
   // ── Bubbles ─────────────────────────────────────────────────────────
@@ -2330,25 +2436,47 @@ const styles = StyleSheet.create({
   bubbleRowMe: { alignItems: 'flex-end' },
   bubbleRowThem: { alignItems: 'flex-start' },
 
+  // iOS Messages bubble: 18pt corners, 12/7 insets.
   bubble: {
-    maxWidth: '78%',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: Radii.lg,
+    maxWidth: '100%',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: BUBBLE_RADIUS,
     position: 'relative',
   },
   imageBubble: {
-    maxWidth: '70%',
-    borderRadius: Radii.lg,
+    maxWidth: '100%',
+    borderRadius: BUBBLE_RADIUS,
     overflow: 'hidden',
     position: 'relative',
   },
   bubbleImage: {
     width: 220,
     height: 280,
-    borderRadius: Radii.lg,
+    borderRadius: BUBBLE_RADIUS,
   },
   bubbleImagePending: { opacity: 0.7 },
+  // Text + time on one line when it fits; the time wraps to the right of
+  // a new line otherwise (WhatsApp-style).
+  textRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    justifyContent: 'flex-end',
+    columnGap: 6,
+  },
+  textBody: { flexShrink: 1 },
+  bubbleTime: { fontVariant: ['tabular-nums'], marginBottom: 1 },
+  metaRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 },
+  imageTime: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
   imageOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
@@ -2356,22 +2484,21 @@ const styles = StyleSheet.create({
   },
   bubbleMe: { borderBottomRightRadius: 6 },
   bubbleThem: { borderBottomLeftRadius: 6 },
-  bubbleText: { fontSize: 15, lineHeight: 20 },
 
   // Quoted preview inside a reply bubble
   quoteWrap: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: 6,
     borderLeftWidth: 3,
-    borderRadius: 6,
+    borderRadius: Radii.sm,
+    marginTop: 2,
     marginBottom: Spacing.xs,
   },
-  quoteAuthor: { fontSize: 11, fontWeight: '700', marginBottom: 2 },
-  quoteText: { fontSize: 13, lineHeight: 17 },
+  quoteAuthor: { fontWeight: '600', marginBottom: 1 },
 
   // Deleted / Unsent placeholder
   deletedRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  deletedText: { fontSize: 14, fontStyle: 'italic' },
+  deletedText: { fontStyle: 'italic' },
 
   // View-once locked tile (receiver, not yet opened)
   viewOnceLocked: {
@@ -2390,8 +2517,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   viewOnceLockedText: { flex: 1 },
-  viewOnceLockedTitle: { fontSize: 14, fontWeight: '700' },
-  viewOnceLockedSub: { fontSize: 11, marginTop: 1 },
+  viewOnceLockedTitle: { fontWeight: '600' },
+  viewOnceLockedSub: { marginTop: 1 },
 
   // View-once tombstone (both sides, after open)
   tombstoneRow: {
@@ -2399,11 +2526,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  tombstoneText: { fontSize: 13, fontStyle: 'italic' },
+  tombstoneText: { fontStyle: 'italic' },
 
   bubbleWrap: {
     position: 'relative',
-    maxWidth: '82%',
+    maxWidth: '75%',
   },
   bubbleWrapWithReaction: {
     marginBottom: 14,
@@ -2427,7 +2554,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.06,
     shadowRadius: 2,
     shadowOffset: { width: 0, height: 1 },
     elevation: 2,
@@ -2440,7 +2567,7 @@ const styles = StyleSheet.create({
   },
 
   // "edited" subscript
-  editedTag: { fontSize: 10, fontStyle: 'italic', marginTop: 2, marginRight: 4 },
+  editedTag: { marginTop: 2, marginHorizontal: Spacing.xs },
 
   // Audio
   audioRow: {
@@ -2464,25 +2591,23 @@ const styles = StyleSheet.create({
   },
   audioBar: { width: 3, borderRadius: 1.5 },
   audioDuration: {
-    fontSize: 11,
     fontVariant: ['tabular-nums'],
-    fontWeight: '500',
   },
 
   // Status label + reaction
   statusLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
-    marginRight: 4,
+    gap: 3,
+    marginTop: 3,
+    marginRight: Spacing.xs,
     alignSelf: 'flex-end',
   },
   statusLabelRowWithReaction: {
     marginTop: 2,
     marginRight: 8,
   },
-  statusLabelText: { fontSize: 11, fontWeight: '500' },
+  statusLabelText: { fontWeight: '500' },
   /** Outgoing: bottom-left kiss; incoming: bottom-right — WhatsApp-style. */
   reactionPillMe: {
     bottom: -1,
@@ -2494,64 +2619,65 @@ const styles = StyleSheet.create({
     right: 2,
     transform: [{ translateY: 15 }],
   },
-  reactionEmoji: { fontSize: 13 },
+  reactionEmoji: { fontSize: Type.footnote.fontSize, lineHeight: Type.footnote.lineHeight },
   reactionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  reactionPickerEmoji: { fontSize: 22 },
+  reactionPickerEmoji: { fontSize: 26, lineHeight: 32 },
 
   // Typing
-  typingBubble: { flexDirection: 'row', gap: 4, paddingVertical: 12 },
-  typingDot: { width: 6, height: 6, borderRadius: 3 },
+  typingBubble: { flexDirection: 'row', gap: 4, paddingVertical: 14, paddingHorizontal: 14 },
+  typingDot: { width: 7, height: 7, borderRadius: 3.5 },
 
   // ── Long-press action menu (Modal) ──────────────────────────────────
+  // iOS context menu: dimmed backdrop, 14pt-radius groups, label left /
+  // glyph right, 44pt rows separated by hairlines.
   menuBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: 'rgba(0,0,0,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.xl,
   },
   menuStack: {
     width: '100%',
-    maxWidth: 320,
-    gap: Spacing.md,
+    maxWidth: 300,
+    gap: Spacing.sm,
   },
   menuReactions: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: Spacing.sm,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
     shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
     elevation: 8,
   },
   menuList: {
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.button,
     overflow: 'hidden',
     shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
     elevation: 8,
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
+    minHeight: 44,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: 14,
+    paddingVertical: 11,
   },
-  menuItemLabel: { fontSize: 16, fontWeight: '500' },
+  menuItemLabel: { flex: 1 },
 
 
   // ── Reply preview bar (above composer) ──────────────────────────────
@@ -2562,13 +2688,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
     borderLeftWidth: 3,
     marginBottom: Spacing.sm,
   },
   replyBarText: { flex: 1 },
-  replyBarAuthor: { fontSize: 12, fontWeight: '700' },
-  replyBarBody: { fontSize: 13, marginTop: 2 },
+  replyBarAuthor: { fontWeight: '600' },
   replyBarClose: { padding: 4 },
 
   // ── Editing indicator ───────────────────────────────────────────────
@@ -2579,10 +2703,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
     marginBottom: Spacing.sm,
   },
-  editingText: { flex: 1, fontSize: 13, fontWeight: '500' },
+  editingText: { flex: 1, fontWeight: '500' },
 
   // ── Blocked state (replaces composer) ─────────────────────────────
   blockedBar: {
@@ -2590,16 +2713,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingVertical: Spacing.sm,
   },
-  blockedText: { fontSize: 13, textAlign: 'center' },
+  blockedText: { textAlign: 'center', paddingHorizontal: Spacing.lg },
   unblockButton: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: 8,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.sm,
     borderRadius: Radii.pill,
-    borderWidth: 1,
   },
-  unblockText: { fontSize: 14, fontWeight: '600' },
 
   // ── Composer ────────────────────────────────────────────────────────
+  // iOS Messages composer: 36pt rounded field with hairline border,
+  // 32pt circular send button sitting inside the field's baseline.
   composer: {
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.sm,
@@ -2611,36 +2734,35 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   composerIcon: {
-    paddingBottom: 8,
-    paddingTop: 4,
+    height: COMPOSER_HEIGHT,
+    justifyContent: 'center',
   },
   inputWrap: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    borderRadius: Radii.lg, // curved, not pill
+    borderRadius: COMPOSER_HEIGHT / 2 + 2,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    minHeight: 42,
+    paddingHorizontal: 14,
+    paddingVertical: 0,
+    minHeight: COMPOSER_HEIGHT,
     maxHeight: MAX_INPUT_HEIGHT,
   },
   input: {
     flex: 1,
-    fontSize: 15,
-    lineHeight: 20,
-    paddingTop: 6,
-    paddingBottom: 6,
-    paddingRight: Spacing.sm,
-    maxHeight: MAX_INPUT_HEIGHT - 12,
+    ...Type.body,
+    paddingTop: 7,
+    paddingBottom: 7,
+    paddingRight: Spacing.xs,
+    maxHeight: MAX_INPUT_HEIGHT - 4,
   },
   sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    marginVertical: (COMPOSER_HEIGHT - 32) / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 0,
   },
 
   // ── Hold-to-record ──────────────────────────────────────────────────
@@ -2655,7 +2777,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    minHeight: 42,
+    minHeight: COMPOSER_HEIGHT,
     paddingHorizontal: Spacing.sm,
   },
   slideCancel: {
@@ -2667,7 +2789,7 @@ const styles = StyleSheet.create({
   },
   micHit: {
     width: 40,
-    height: 40,
+    height: COMPOSER_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2688,7 +2810,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  onceToggleText: { fontSize: 13, fontWeight: '800' },
+  onceToggleText: { fontWeight: '700' },
   recordHintBubble: {
     alignSelf: 'flex-end',
     marginBottom: Spacing.xs,
@@ -2696,7 +2818,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: Radii.pill,
   },
-  recordHintText: { fontSize: 12, fontWeight: '600' },
+  recordHintText: { fontWeight: '600' },
 
   // ── Recording composer ──────────────────────────────────────────────
   recordingBar: {
@@ -2704,21 +2826,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 10,
-    borderRadius: Radii.lg,
+    paddingHorizontal: 14,
+    paddingVertical: Spacing.sm,
+    borderRadius: COMPOSER_HEIGHT / 2 + 2,
     borderWidth: StyleSheet.hairlineWidth,
-    minHeight: 42,
+    minHeight: COMPOSER_HEIGHT,
   },
   recordingDot: { width: 10, height: 10, borderRadius: 5 },
   recordingTimer: {
-    fontSize: 14,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  recordingHint: { fontSize: 12 },
 
   // ── Not found ──────────────────────────────────────────────────────
   notFound: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  notFoundText: { fontSize: 16 },
+  notFoundText: { ...Type.body },
 });

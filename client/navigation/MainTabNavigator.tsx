@@ -10,7 +10,6 @@ import {
   Dimensions,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,9 +20,11 @@ import HomeScreen from '@/screens/tabs/HomeScreen';
 import ProfileScreen from '@/screens/tabs/ProfileScreen';
 import SendScreen from '@/screens/tabs/SendScreen';
 import { ThemedText } from '@/components/themed-text';
-import { Colors } from '@/constants/theme';
+import { Colors, Type } from '@/constants/theme';
+import * as Haptics from '@/lib/native/haptics';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useChatsUnreadTotal } from '@/lib/chats-context';
+import { useInboxPlanes } from '@/lib/inbox-planes-context';
 import type { MainTabParamList } from '@/navigation/types';
 
 /**
@@ -50,9 +51,6 @@ const TAB_CONFIG: Record<
   Explore: { active: 'compass', inactive: 'compass-outline', label: 'Explore' },
   Profile: { active: 'person', inactive: 'person-outline', label: 'Profile' },
 };
-
-const INDICATOR_WIDTH = 28;
-const INDICATOR_HEIGHT = 3;
 
 // Known up-front so the pager renders at full width on the first frame
 // instead of measuring first (avoids a one-frame layout jump).
@@ -111,23 +109,8 @@ function CustomTabBar({ state, navigation, position }: MaterialTopTabBarProps) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
   const insets = useSafeAreaInsets();
-  const { width: screenWidth } = useWindowDimensions();
   const chatsUnread = useChatsUnreadTotal();
-
-  const tabCount = state.routes.length;
-  const tabWidth = screenWidth / tabCount;
-
-  // Indicator x follows the pager's live (fractional) page position.
-  const indicatorTranslateX = useMemo(() => {
-    const inputRange = state.routes.map((_, i) => i);
-    return position.interpolate({
-      inputRange,
-      outputRange: inputRange.map(
-        (i) => i * tabWidth + (tabWidth - INDICATOR_WIDTH) / 2,
-      ),
-      extrapolate: 'clamp',
-    });
-  }, [position, state.routes, tabWidth]);
+  const { unseenCount: newPlanes } = useInboxPlanes();
 
   return (
     <View
@@ -136,22 +119,10 @@ function CustomTabBar({ state, navigation, position }: MaterialTopTabBarProps) {
         {
           backgroundColor: c.surface,
           borderTopColor: c.border,
-          paddingBottom: insets.bottom + 8,
+          paddingBottom: Math.max(insets.bottom, 8) + 2,
         },
       ]}
     >
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.indicator,
-          {
-            backgroundColor: c.tint,
-            width: INDICATOR_WIDTH,
-            transform: [{ translateX: indicatorTranslateX }],
-          },
-        ]}
-      />
-
       {state.routes.map((route, index) => {
         const icon = TAB_CONFIG[route.name as keyof MainTabParamList];
         if (!icon) return null;
@@ -164,6 +135,7 @@ function CustomTabBar({ state, navigation, position }: MaterialTopTabBarProps) {
             canPreventDefault: true,
           });
           if (!isFocused && !event.defaultPrevented) {
+            void Haptics.selectionAsync();
             navigation.navigate(route.name, route.params);
           }
         };
@@ -183,6 +155,7 @@ function CustomTabBar({ state, navigation, position }: MaterialTopTabBarProps) {
             activeColor={c.tint}
             inactiveColor={c.tabIconDefault}
             badge={route.name === 'Chats' ? chatsUnread : 0}
+            dot={route.name === 'Home' && newPlanes > 0 && !isFocused}
             badgeColor={c.tint}
             onPress={onPress}
             onLongPress={onLongPress}
@@ -203,6 +176,8 @@ type TabItemProps = {
   activeColor: string;
   inactiveColor: string;
   badge?: number;
+  /** Plain dot (no count), e.g. new planes waiting on Home. */
+  dot?: boolean;
   badgeColor?: string;
   onPress: () => void;
   onLongPress: () => void;
@@ -218,6 +193,7 @@ function TabItem({
   activeColor,
   inactiveColor,
   badge = 0,
+  dot = false,
   badgeColor = '#FD425E',
   onPress,
   onLongPress,
@@ -233,7 +209,7 @@ function TabItem({
     return {
       active: focus,
       inactive: focus.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-      scale: focus.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }),
+      scale: focus.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }),
       inactiveLabel: focus.interpolate({
         inputRange: [0, 1],
         outputRange: [0.55, 0],
@@ -249,14 +225,16 @@ function TabItem({
       android_ripple={null}
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
-      accessibilityLabel={badge > 0 ? `${label}, ${badge} unread` : label}
+      accessibilityLabel={
+        badge > 0 ? `${label}, ${badge} unread` : dot ? `${label}, new planes` : label
+      }
     >
       <Animated.View style={[styles.iconWrap, { transform: [{ scale: anim.scale }] }]}>
         <Animated.View style={[styles.iconLayer, { opacity: anim.inactive }]}>
-          <Ionicons name={inactiveIcon} size={22} color={inactiveColor} />
+          <Ionicons name={inactiveIcon} size={25} color={inactiveColor} />
         </Animated.View>
         <Animated.View style={[styles.iconLayer, { opacity: anim.active }]}>
-          <Ionicons name={activeIcon} size={22} color={activeColor} />
+          <Ionicons name={activeIcon} size={25} color={activeColor} />
         </Animated.View>
         {badge > 0 ? (
           <View style={[styles.tabBadge, { backgroundColor: badgeColor }]}>
@@ -264,6 +242,8 @@ function TabItem({
               {badge > 9 ? '9+' : badge}
             </ThemedText>
           </View>
+        ) : dot ? (
+          <View style={[styles.tabDot, { backgroundColor: badgeColor }]} />
         ) : null}
       </Animated.View>
       <View>
@@ -289,15 +269,8 @@ const styles = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 8,
+    paddingTop: 6,
     position: 'relative',
-  },
-  indicator: {
-    position: 'absolute',
-    top: 0,
-    height: INDICATOR_HEIGHT,
-    borderRadius: INDICATOR_HEIGHT / 2,
-    left: 0,
   },
   tabItem: {
     flex: 1,
@@ -307,8 +280,8 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   iconWrap: {
-    width: 24,
-    height: 24,
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'visible',
@@ -324,6 +297,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  tabDot: {
+    position: 'absolute',
+    top: -2,
+    right: -4,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+  },
   tabBadgeText: {
     color: '#fff',
     fontSize: 9,
@@ -334,7 +315,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
   },
   label: {
-    fontSize: 11,
+    ...Type.caption2,
+    fontSize: 10,
     fontWeight: '500',
   },
   labelOverlay: {

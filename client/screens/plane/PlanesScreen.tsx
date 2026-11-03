@@ -34,7 +34,7 @@ import { describeSentFilters } from '@/components/plane-filter-model';
 import { passedOnLabel, PlaneStatusPill } from '@/components/plane-status';
 import { SwipeSafePressable } from '@/components/swipe-safe-pressable';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import type { LiveSentPlane } from '@/lib/planes-mapper';
 import { useSentPlanes } from '@/lib/sent-planes-context';
@@ -42,6 +42,8 @@ import { useSentPlanes } from '@/lib/sent-planes-context';
 export default function PlanesScreen() {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
+  // insetGrouped: grey page, white groups (dark: black page, raised groups).
+  const pageBg = scheme === 'dark' ? c.background : c.surfaceAlt;
   const router = useRouter();
   const { sentPlanes, refresh } = useSentPlanes();
   const [refreshing, setRefreshing] = useState(false);
@@ -90,24 +92,35 @@ export default function PlanesScreen() {
   return (
     <SafeAreaView
       edges={['top']}
-      style={[styles.root, { backgroundColor: c.background }]}
+      style={[styles.root, { backgroundColor: pageBg }]}
     >
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="arrow-back" size={24} color={c.text} />
+      <View style={styles.navBar}>
+        <Pressable
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={({ pressed }) => [
+            styles.backBtn,
+            pressed && { opacity: PRESSED_OPACITY },
+          ]}
+        >
+          <Ionicons name="chevron-back" size={28} color={c.tint} />
         </Pressable>
-        <View style={styles.flex}>
-          <ThemedText style={styles.title}>Your planes</ThemedText>
-        </View>
       </View>
+      <ThemedText variant="largeTitle" style={styles.title}>
+        Your planes
+      </ThemedText>
 
       {sentPlanes.length === 0 ? (
         <View style={styles.empty}>
-          <View style={[styles.emptyIcon, { backgroundColor: c.surfaceAlt }]}>
-            <Ionicons name="paper-plane-outline" size={32} color={c.tint} />
+          <View style={[styles.emptyIcon, { backgroundColor: c.tintMuted }]}>
+            <Ionicons name="paper-plane-outline" size={36} color={c.tint} />
           </View>
-          <ThemedText style={styles.emptyTitle}>Nothing here</ThemedText>
-          <ThemedText style={[styles.emptySub, { color: c.textMuted }]}>
+          <ThemedText variant="title2">Nothing here</ThemedText>
+          <ThemedText
+            variant="subheadline"
+            style={[styles.emptySub, { color: c.textMuted }]}
+          >
             You haven&apos;t sent any planes yet.
           </ThemedText>
         </View>
@@ -178,34 +191,30 @@ function Section({
   return (
     <Animated.View style={styles.section} layout={LinearTransition}>
       <View style={styles.sectionHeader}>
-        <Ionicons name={icon} size={15} color={tint} />
-        <ThemedText style={[styles.sectionTitle, { color: tint }]}>
+        <Ionicons name={icon} size={13} color={tint} />
+        <ThemedText
+          variant="footnote"
+          style={[styles.sectionTitle, { color: c.textMuted }]}
+        >
           {title}
         </ThemedText>
-        <View style={[styles.sectionCount, { backgroundColor: tint + '22' }]}>
-          <ThemedText style={[styles.sectionCountText, { color: tint }]}>
-            {items.length}
-          </ThemedText>
-        </View>
+        <ThemedText variant="footnote" style={{ color: c.textMuted }}>
+          {items.length}
+        </ThemedText>
       </View>
 
       {items.length === 0 ? (
-        <View
-          style={[
-            styles.sectionEmpty,
-            { backgroundColor: c.surfaceAlt, borderColor: c.border },
-          ]}
-        >
-          <ThemedText style={[styles.sectionEmptyText, { color: c.textMuted }]}>
+        <View style={[styles.sectionEmpty, { backgroundColor: c.surface }]}>
+          <ThemedText
+            variant="subheadline"
+            style={[styles.sectionEmptyText, { color: c.textMuted }]}
+          >
             {emptyHint}
           </ThemedText>
         </View>
       ) : (
         <View
-          style={[
-            styles.sectionList,
-            { backgroundColor: c.surface, borderColor: c.border },
-          ]}
+          style={[styles.sectionList, { backgroundColor: c.surface }]}
         >
           {items.map((plane, i) => (
             <PlaneRow
@@ -243,13 +252,7 @@ const PlaneRow = memo(function PlaneRow({
       <SwipeSafePressable
         onPress={() => onOpen(plane)}
         disabled={plane.optimistic}
-        style={[
-          styles.row,
-          !isLast && {
-            borderBottomColor: c.border,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-          },
-        ]}
+        style={styles.row}
       >
         {showRecipient ? (
           <Avatar name={recipientName ?? '?'} uri={plane.recipient?.avatarUrl} size={40} />
@@ -258,7 +261,7 @@ const PlaneRow = memo(function PlaneRow({
             <Ionicons
               name={plane.status === 'expired' ? 'time-outline' : 'paper-plane'}
               size={18}
-              color={plane.status === 'expired' ? c.textSubtle : c.tint}
+              color={plane.status === 'expired' ? c.textMuted : c.tint}
             />
           </View>
         )}
@@ -268,12 +271,12 @@ const PlaneRow = memo(function PlaneRow({
             <View style={styles.flex}>
               <PlaneStatusPill plane={plane} />
             </View>
-            <ThemedText style={[styles.rowTime, { color: c.textMuted }]}>
+            <ThemedText variant="footnote" style={{ color: c.textMuted }}>
               {plane.optimistic ? 'now' : timeAgo(plane.sentAt)}
             </ThemedText>
           </View>
 
-          <ThemedText style={styles.rowMessage} numberOfLines={3}>
+          <ThemedText variant="subheadline" numberOfLines={3}>
             {plane.message}
           </ThemedText>
 
@@ -282,16 +285,17 @@ const PlaneRow = memo(function PlaneRow({
               {passed ? (
                 <View style={styles.metaItem}>
                   <Ionicons name="return-up-forward" size={12} color={c.textMuted} />
-                  <ThemedText style={[styles.rowMeta, { color: c.textMuted }]}>
+                  <ThemedText variant="caption1" style={{ color: c.textMuted }}>
                     {passed}
                   </ThemedText>
                 </View>
               ) : null}
               {filterLabel ? (
                 <View style={styles.metaItem}>
-                  <Ionicons name="options-outline" size={12} color={c.textSubtle} />
+                  <Ionicons name="options-outline" size={12} color={c.textMuted} />
                   <ThemedText
-                    style={[styles.rowMeta, { color: c.textSubtle }]}
+                    variant="caption1"
+                    style={[styles.metaText, { color: c.textMuted }]}
                     numberOfLines={1}
                   >
                     {filterLabel}
@@ -306,6 +310,10 @@ const PlaneRow = memo(function PlaneRow({
           <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
         ) : null}
       </SwipeSafePressable>
+      {/* Inset hairline separator, aligned with the row text (iOS style). */}
+      {!isLast ? (
+        <View style={[styles.separator, { backgroundColor: c.border }]} />
+      ) : null}
     </Animated.View>
   );
 });
@@ -322,55 +330,54 @@ function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
+const AVATAR = 40;
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  header: {
+  navBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
+    height: 44,
+    paddingHorizontal: Spacing.xs,
   },
-  title: { fontSize: 20, fontWeight: '700' },
+  backBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.sm,
+  },
 
   listContent: {
     paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.xl,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing['2xl'],
     gap: Spacing.xl,
   },
 
-  section: { gap: Spacing.sm },
+  section: { gap: Spacing.sm - 2 },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingLeft: Spacing.xs,
+    gap: Spacing.xs + 2,
+    paddingHorizontal: Spacing.lg,
   },
   sectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.4,
     textTransform: 'uppercase',
     flex: 1,
   },
-  sectionCount: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: Radii.pill,
-  },
-  sectionCountText: { fontSize: 11, fontWeight: '700' },
   sectionEmpty: {
-    padding: Spacing.md,
-    borderRadius: Radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderStyle: 'dashed',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radii.button,
   },
-  sectionEmptyText: { fontSize: 12, textAlign: 'center', fontStyle: 'italic' },
+  sectionEmptyText: { textAlign: 'center' },
   sectionList: {
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.button,
     overflow: 'hidden',
   },
 
@@ -378,43 +385,45 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    padding: Spacing.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: Spacing.lg + AVATAR + Spacing.md,
   },
   flyingAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: AVATAR,
+    height: AVATAR,
+    borderRadius: AVATAR / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowText: { flex: 1, gap: 6 },
+  rowText: { flex: 1, gap: Spacing.xs + 2 },
   rowTop: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
   },
-  rowTime: { fontSize: 11 },
-  rowMessage: { fontSize: 14, lineHeight: 20 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
-  rowMeta: { fontSize: 11 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, flexShrink: 1 },
+  metaText: { flexShrink: 1 },
 
   empty: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: Spacing.xs,
     paddingHorizontal: Spacing.xl,
-    marginTop: Spacing.xl,
+    paddingBottom: Spacing['3xl'],
   },
   emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
   },
-  emptyTitle: { fontSize: 18, fontWeight: '700' },
-  emptySub: { fontSize: 14, textAlign: 'center' },
+  emptySub: { textAlign: 'center' },
 });

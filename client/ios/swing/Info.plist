@@ -28,7 +28,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>swing</string>
-				<string>com.rahulsaw.swing</string>
+				<string>com.daedalus.swing</string>
 			</array>
 		</dict>
 	</array>

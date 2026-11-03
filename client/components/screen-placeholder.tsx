@@ -1,10 +1,9 @@
 /**
- * Shared empty-state for screens that aren't built yet.
- * Replace with real screens as the MVP grows.
+ * Shared empty-state for tab screens that aren't built yet: large-title
+ * header + a centred icon and message (defaults to "Coming soon").
  *
- * Wraps content in a TabSwipeRegion so users can swipe horizontally
- * anywhere on the empty screen to switch tabs (Instagram-style),
- * and applies the tab-focus fade so a switch always feels animated.
+ * Wrapped in a TabSwipeRegion and the tab-focus fade so it behaves like
+ * the other tabs.
  */
 
 import { Ionicons } from '@/lib/native/vector-icons';
@@ -23,34 +22,28 @@ import { useTabFocusFade } from '@/hooks/use-tab-focus-fade';
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
 type Props = {
+  /** Header large title (the tab name). */
   title: string;
-  subtitle: string;
   icon: IoniconName;
   currentRoute: TabRoute;
+  /** Centred message under the icon. */
+  message?: string;
 };
 
-export function ScreenPlaceholder({ title, subtitle, icon, currentRoute }: Props) {
+export function ScreenPlaceholder({ title, icon, currentRoute, message = 'Coming soon' }: Props) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
   const fadeStyle = useTabFocusFade();
 
   return (
-    <SafeAreaView
-      edges={['top']}
-      style={[styles.root, { backgroundColor: c.background }]}
-    >
+    <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: c.background }]}>
       <TabSwipeRegion currentRoute={currentRoute} style={styles.fill}>
-        <TabNavHeader route={currentRoute}>
-          <View style={styles.headerSpacer} />
-        </TabNavHeader>
+        <TabNavHeader route={currentRoute} title={title} />
         <Animated.View style={[styles.body, fadeStyle]}>
           <View style={[styles.iconCircle, { backgroundColor: c.tintMuted }]}>
             <Ionicons name={icon} size={36} color={c.tint} />
           </View>
-          <ThemedText style={styles.title}>{title}</ThemedText>
-          <ThemedText style={[styles.subtitle, { color: c.textMuted }]}>
-            {subtitle}
-          </ThemedText>
+          <ThemedText variant="title2">{message}</ThemedText>
         </Animated.View>
       </TabSwipeRegion>
     </SafeAreaView>
@@ -60,13 +53,12 @@ export function ScreenPlaceholder({ title, subtitle, icon, currentRoute }: Props
 const styles = StyleSheet.create({
   root: { flex: 1 },
   fill: { flex: 1 },
-  headerSpacer: { flex: 1 },
   body: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.xl,
-    gap: Spacing.md,
+    gap: Spacing.lg,
   },
   iconCircle: {
     width: 80,
@@ -74,15 +66,5 @@ const styles = StyleSheet.create({
     borderRadius: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: Spacing.sm,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  subtitle: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
   },
 });

@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -36,6 +37,12 @@ type InboxPlanesContextValue = {
   accept: (planeId: string) => Promise<string | undefined>;
   reject: (planeId: string) => Promise<void>;
   profileCache: ProfileCache;
+  /** Inbox planes the user hasn't looked at yet (drives the Home tab dot). */
+  unseenCount: number;
+  /** Call while the inbox is on screen. */
+  markAllSeen: () => void;
+  /** Fires once per plane that lands while the app is running. */
+  subscribeArrivals: (listener: (plane: Plane) => void) => () => void;
 };
 
 const InboxPlanesContext = createContext<InboxPlanesContextValue | null>(null);
@@ -45,10 +52,16 @@ export function InboxPlanesProvider({ children }: { children: ReactNode }) {
   const [planes, setPlanes] = useState<Plane[]>([]);
   const [loading, setLoading] = useState(false);
   const [profileCache] = useState<ProfileCache>(() => new Map());
+  const [seenIds, setSeenIds] = useState<ReadonlySet<string>>(() => new Set());
+  // Ids from the previous load; null until the first load so planes already
+  // waiting at app start don't pop up as "new".
+  const knownIds = useRef<Set<string> | null>(null);
+  const arrivalListeners = useRef(new Set<(plane: Plane) => void>());
 
   const refresh = useCallback(async () => {
     if (status !== 'signed-in') {
       setPlanes([]);
+      knownIds.current = null;
       return;
     }
     setLoading(true);
@@ -63,6 +76,15 @@ export function InboxPlanesProvider({ children }: { children: ReactNode }) {
         }
       }
       setPlanes(mapped);
+      const known = knownIds.current;
+      if (known) {
+        for (const plane of mapped) {
+          if (!known.has(plane.id)) {
+            for (const l of arrivalListeners.current) l(plane);
+          }
+        }
+      }
+      knownIds.current = new Set(mapped.map((p) => p.id));
     } catch (e) {
       logFailure({
         kind: 'api',
@@ -145,6 +167,25 @@ export function InboxPlanesProvider({ children }: { children: ReactNode }) {
     [removeOptimistic],
   );
 
+  const unseenCount = useMemo(
+    () => planes.reduce((n, p) => (seenIds.has(p.id) ? n : n + 1), 0),
+    [planes, seenIds],
+  );
+
+  const markAllSeen = useCallback(() => {
+    setSeenIds((prev) => {
+      if (planes.every((p) => prev.has(p.id))) return prev;
+      return new Set(planes.map((p) => p.id));
+    });
+  }, [planes]);
+
+  const subscribeArrivals = useCallback((listener: (plane: Plane) => void) => {
+    arrivalListeners.current.add(listener);
+    return () => {
+      arrivalListeners.current.delete(listener);
+    };
+  }, []);
+
   const value = useMemo(
     () => ({
       planes,
@@ -153,8 +194,11 @@ export function InboxPlanesProvider({ children }: { children: ReactNode }) {
       accept,
       reject,
       profileCache,
+      unseenCount,
+      markAllSeen,
+      subscribeArrivals,
     }),
-    [planes, loading, refresh, accept, reject, profileCache],
+    [planes, loading, refresh, accept, reject, profileCache, unseenCount, markAllSeen, subscribeArrivals],
   );
 
   return (

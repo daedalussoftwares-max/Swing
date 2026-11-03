@@ -16,6 +16,9 @@ type EventSink interface {
 		accepterName, planeID, chatID, planeMessage string,
 		sentAt time.Time,
 	) error
+	// PlanesRefilled fires once per refill, when RefillDelay has passed since
+	// the user's balance hit 0.
+	PlanesRefilled(ctx context.Context, accountID stdid.UUID, amount int) error
 }
 
 // Notifier pushes realtime events to a user's connected clients

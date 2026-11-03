@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"lib/stdid"
+
 	"serving/app/pkg/logx"
 )
 
@@ -73,12 +75,26 @@ func (p *Pool) worker() {
 }
 
 func (p *Pool) run(j job) {
+	// Each job gets its own log context: app_id, a fresh session_id, job.
+	ctx := logx.SetContext(logx.NewScope(p.ctx),
+		"app_id", logx.DefaultName,
+		"session_id", newSessionID(),
+		"job", j.name,
+	)
 	defer func() {
 		if r := recover(); r != nil {
-			logx.Error("background: job panic", fmt.Errorf("%v", r), "job", j.name)
+			logx.ErrorCtx(ctx, "background: job panic", fmt.Errorf("%v", r))
 		}
 	}()
-	j.fn(p.ctx)
+	j.fn(ctx)
+}
+
+func newSessionID() string {
+	id, err := stdid.New()
+	if err != nil {
+		return ""
+	}
+	return id.String()
 }
 
 // Submit queues fn without blocking. It returns false (and logs) when the

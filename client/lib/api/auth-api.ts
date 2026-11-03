@@ -8,6 +8,8 @@ import type {
   UsernameAvailableResponse,
 } from '@/lib/api/auth-types';
 
+import { refillAtFromSeconds } from '@/lib/plane-refill';
+
 export type {
   AuthSessionResponse,
   AuthUser,
@@ -15,40 +17,58 @@ export type {
   ProfilePatchBody,
 } from '@/lib/api/auth-types';
 
+/** Pin server-relative times (plane refill) to the local clock on receipt. */
+function withLocalUserTimes(user: AuthUser): AuthUser {
+  if (!user) return user;
+  return { ...user, planesRefillAt: refillAtFromSeconds(user.planesRefillInSec) };
+}
+
+function withLocalTimes(res: AuthSessionResponse): AuthSessionResponse {
+  return res?.user ? { ...res, user: withLocalUserTimes(res.user) } : res;
+}
+
 export async function register(
   email: string,
   password: string,
 ): Promise<AuthSessionResponse> {
-  return apiFetch<AuthSessionResponse>('/v1/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
+  return withLocalTimes(
+    await apiFetch<AuthSessionResponse>('/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  );
 }
 
 export async function login(
   email: string,
   password: string,
 ): Promise<AuthSessionResponse> {
-  return apiFetch<AuthSessionResponse>('/v1/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
+  return withLocalTimes(
+    await apiFetch<AuthSessionResponse>('/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  );
 }
 
 export async function loginWithGoogle(
   idToken: string,
 ): Promise<AuthSessionResponse> {
-  return apiFetch<AuthSessionResponse>('/v1/auth/google', {
-    method: 'POST',
-    body: JSON.stringify({ idToken }),
-  });
+  return withLocalTimes(
+    await apiFetch<AuthSessionResponse>('/v1/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    }),
+  );
 }
 
 export async function refresh(refreshToken: string): Promise<AuthSessionResponse> {
-  return apiFetch<AuthSessionResponse>('/v1/auth/refresh', {
-    method: 'POST',
-    body: JSON.stringify({ refreshToken }),
-  });
+  return withLocalTimes(
+    await apiFetch<AuthSessionResponse>('/v1/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    }),
+  );
 }
 
 export async function logout(refreshToken: string): Promise<void> {
@@ -61,7 +81,7 @@ export async function logout(refreshToken: string): Promise<void> {
 /** GET /v1/me with the current session (auto-refresh + 401 retry). */
 export async function getMe(): Promise<AuthUser> {
   const res = await authedFetch<MeResponse>('/v1/me');
-  return res.user;
+  return withLocalUserTimes(res.user);
 }
 
 export async function updateProfile(patch: ProfilePatchBody): Promise<AuthUser> {
@@ -69,7 +89,7 @@ export async function updateProfile(patch: ProfilePatchBody): Promise<AuthUser> 
     method: 'PATCH',
     body: JSON.stringify(patch),
   });
-  return res.user;
+  return withLocalUserTimes(res.user);
 }
 
 export async function deleteAccount(): Promise<void> {

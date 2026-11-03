@@ -68,7 +68,7 @@ func StatusUploadURL(w http.ResponseWriter, r *http.Request) {
 	slot, err := common.R2.PresignStatusPut(r.Context(), accountID, body.ContentType)
 	if err != nil {
 		if errors.Is(err, r2storage.ErrInvalidMIME) {
-			httpx.Error(w, r, http.StatusBadRequest, "INVALID_INPUT", "Use a JPEG, PNG, WebP image or MP4 video.")
+			httpx.Error(w, r, http.StatusBadRequest, "INVALID_INPUT", "Use a JPEG, PNG or WebP image.")
 			return
 		}
 		writeServiceError(w, r, "status.upload_url", err)

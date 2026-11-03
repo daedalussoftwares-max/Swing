@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"runtime/debug"
 	"time"
 
 	"lib/stdid"
@@ -68,7 +67,7 @@ func (s *Service) Start(parent context.Context) {
 	}
 	s.wg.Add(1)
 	go s.sweeper(ctx)
-	logx.Info("plane dispatcher started", "workers", DispatchWorkers, "sweep_interval", SweepInterval.String())
+	logx.InfoCtx(ctx, "plane dispatcher started", "workers", DispatchWorkers, "sweep_interval", SweepInterval.String())
 }
 
 // Stop cancels workers/sweeper and waits (bounded) for in-flight jobs.
@@ -113,9 +112,15 @@ func (s *Service) worker(ctx context.Context) {
 }
 
 func (s *Service) runJob(parent context.Context, j job) {
+	// Worker job start: app_id + a fresh session_id + the plane.
+	parent = logx.SetContext(logx.NewScope(parent),
+		"app_id", logx.DefaultName,
+		"session_id", newJobSessionID(),
+		"plane_id", j.planeID.String(),
+	)
 	defer func() {
 		if r := recover(); r != nil {
-			logx.Error("plane job panic", fmt.Errorf("%v", r), "plane_id", j.planeID.String(), "stack", string(debug.Stack()))
+			logx.ErrorCtx(parent, "plane job panic", fmt.Errorf("%v", r))
 		}
 	}()
 	ctx, cancel := context.WithTimeout(parent, jobTimeout)
@@ -128,7 +133,7 @@ func (s *Service) runJob(parent context.Context, j job) {
 		err = s.settleDummyPlane(ctx, j.planeID)
 	}
 	if err != nil && !errors.Is(err, context.Canceled) {
-		logx.Error("plane job failed", err, "plane_id", j.planeID.String(), "kind", int(j.kind))
+		logx.ErrorCtx(ctx, "plane job failed", err, "kind", int(j.kind))
 	}
 }
 
@@ -148,23 +153,42 @@ func (s *Service) sweeper(ctx context.Context) {
 }
 
 func (s *Service) sweep(parent context.Context) {
+	parent = logx.SetContext(logx.NewScope(parent),
+		"app_id", logx.DefaultName,
+		"session_id", newJobSessionID(),
+		"job", "plane_sweep",
+	)
 	ctx, cancel := context.WithTimeout(parent, jobTimeout)
 	defer cancel()
 	s.refreshBlocksSupport(ctx)
-	if err := s.expireDuePlanes(ctx); err != nil && ctx.Err() == nil {
-		logx.Error("plane sweep: expire", err)
+	netDown := false
+	report := func(step string, err error) {
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		if logx.IsNetworkError(err) {
+			netDown = true
+			return
+		}
+		logx.ErrorCtx(ctx, "plane sweep: "+step, err)
 	}
+	report("expire", s.expireDuePlanes(ctx))
 	ids, err := s.dueSearchingPlanes(ctx)
-	if err != nil && ctx.Err() == nil {
-		logx.Error("plane sweep: searching", err)
-	}
+	report("searching", err)
 	for _, id := range ids {
 		s.enqueue(job{kind: jobDispatch, planeID: id})
 	}
 	ids, err = s.dueDummySettles(ctx)
-	if err != nil && ctx.Err() == nil {
-		logx.Error("plane sweep: dummy settle", err)
-	}
+	report("dummy settle", err)
+	report("refill notices", s.notifyDueRefills(ctx))
+	defer func() {
+		switch {
+		case netDown && !s.dbUnreachable.Swap(true):
+			logx.WarnCtx(ctx, "database unreachable (network/DNS) — plane sweep will retry every 30s", "interval", SweepInterval.String())
+		case !netDown && s.dbUnreachable.Swap(false):
+			logx.InfoCtx(ctx, "database reachable again — plane sweep resumed")
+		}
+	}()
 	for _, id := range ids {
 		s.enqueue(job{kind: jobSettleDummy, planeID: id})
 	}
@@ -256,7 +280,7 @@ func (s *Service) dispatchPlane(ctx context.Context, planeID stdid.UUID) error {
 		`, planeID, attempts, next); err != nil {
 			return err
 		}
-		logx.Warn("plane dispatch: no candidates; will retry",
+		logx.WarnCtx(ctx, "plane dispatch: no candidates; will retry",
 			"plane_id", planeID.String(), "attempt", attempts, "next_attempt_at", next.Format(time.RFC3339))
 		return tx.Commit()
 	}
@@ -288,14 +312,14 @@ func (s *Service) dispatchPlane(ctx context.Context, planeID stdid.UUID) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	logPick(planeID, senderID, res)
+	logPick(ctx, planeID, senderID, res)
 
 	if res.IsDummy {
 		s.scheduleDummySettle(planeID)
 	} else if s.events != nil {
 		if err := s.events.PlaneDelivered(ctx, res.AccountID, coalesceName(sender.Name, sender.Username),
 			planeID.String(), messagePreview(message)); err != nil {
-			logx.Warn("plane delivered event failed", "plane_id", planeID.String(), "recipient_id", res.AccountID.String(), "err", err)
+			logx.WarnCtx(ctx, "plane delivered event failed", "plane_id", planeID.String(), "recipient_id", res.AccountID.String(), "err", err)
 		}
 	}
 	s.notifyOutbox(senderID, OutboxEvent{
@@ -328,6 +352,51 @@ func planeCounts(ctx context.Context, q queryer, planeID stdid.UUID) (hops, reje
 
 // expireDuePlanes closes pending planes past their lifetime and tells both the
 // sender (outbox) and the current recipient (inbox) about it.
+// notifyDueRefills claims every refill that has come due and not been
+// announced yet, marking it in the same statement so each one is announced
+// exactly once (even with several sweepers), then tells the event sink.
+func (s *Service) notifyDueRefills(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `
+		WITH due AS (
+			SELECT account_id FROM profile_stats
+			WHERE planes_empty_at IS NOT NULL
+			  AND planes_empty_at <= NOW() - make_interval(secs => $1)
+			  AND planes_refill_notified_for IS DISTINCT FROM planes_empty_at
+			LIMIT 200
+			FOR UPDATE SKIP LOCKED
+		)
+		UPDATE profile_stats ps
+		SET planes_refill_notified_for = ps.planes_empty_at
+		FROM due
+		WHERE ps.account_id = due.account_id
+		RETURNING ps.account_id
+	`, refillDelaySeconds)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []stdid.UUID
+	for rows.Next() {
+		var id stdid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if s.events == nil {
+		return nil
+	}
+	for _, id := range ids {
+		if err := s.events.PlanesRefilled(ctx, id, RefillAmount); err != nil {
+			logx.WarnCtx(ctx, "planes refilled event failed", "account_id", id.String(), "err", err.Error())
+		}
+	}
+	return nil
+}
+
 func (s *Service) expireDuePlanes(ctx context.Context) error {
 	rows, err := s.db.QueryContext(ctx, `
 		WITH due AS (
@@ -336,17 +405,26 @@ func (s *Service) expireDuePlanes(ctx context.Context) error {
 			ORDER BY expires_at
 			LIMIT 200
 			FOR UPDATE SKIP LOCKED
+		), exp AS (
+			UPDATE planes pl
+			SET status = 'expired', next_attempt_at = NULL, updated_at = NOW()
+			FROM due
+			WHERE pl.id = due.id
+			RETURNING
+				pl.id, pl.sender_account_id AS sender,
+				(SELECT pd.recipient_account_id FROM plane_deliveries pd
+				 WHERE pd.plane_id = pl.id AND pd.status = 'pending' LIMIT 1) AS recipient,
+				(SELECT COUNT(*)::int FROM plane_deliveries pd WHERE pd.plane_id = pl.id) AS hops,
+				(SELECT COUNT(*)::int FROM plane_deliveries pd WHERE pd.plane_id = pl.id AND pd.status = 'rejected') AS rejections
+		), refund AS (
+			-- Nobody caught these in time: senders get their planes back, in the
+			-- same statement as the status change so it happens exactly once.
+			UPDATE profile_stats ps
+			SET planes_remaining = ps.planes_remaining + r.n, updated_at = NOW()
+			FROM (SELECT sender, COUNT(*)::int AS n FROM exp GROUP BY sender) r
+			WHERE ps.account_id = r.sender
 		)
-		UPDATE planes pl
-		SET status = 'expired', next_attempt_at = NULL, updated_at = NOW()
-		FROM due
-		WHERE pl.id = due.id
-		RETURNING
-			pl.id, pl.sender_account_id,
-			(SELECT pd.recipient_account_id FROM plane_deliveries pd
-			 WHERE pd.plane_id = pl.id AND pd.status = 'pending' LIMIT 1),
-			(SELECT COUNT(*)::int FROM plane_deliveries pd WHERE pd.plane_id = pl.id),
-			(SELECT COUNT(*)::int FROM plane_deliveries pd WHERE pd.plane_id = pl.id AND pd.status = 'rejected')
+		SELECT id, sender, recipient, hops, rejections FROM exp
 	`)
 	if err != nil {
 		return err
@@ -378,7 +456,7 @@ func (s *Service) expireDuePlanes(ctx context.Context) error {
 		}
 	}
 	if len(out) > 0 {
-		logx.Info("planes expired", "count", len(out))
+		logx.InfoCtx(ctx, "planes expired", "count", len(out))
 	}
 	return nil
 }
@@ -432,4 +510,12 @@ func messagePreview(message string) string {
 		return string(r[:80]) + "…"
 	}
 	return message
+}
+
+func newJobSessionID() string {
+	id, err := stdid.New()
+	if err != nil {
+		return ""
+	}
+	return id.String()
 }

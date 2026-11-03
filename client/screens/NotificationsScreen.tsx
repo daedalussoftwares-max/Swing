@@ -14,7 +14,7 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useNotifications } from '@/lib/notifications-context';
 import type { Notification, NotificationKind } from '@/types/notification';
@@ -43,40 +43,65 @@ export default function NotificationsScreen() {
     }
   };
 
+  const empty = notifications.length === 0;
+
   return (
     <SafeAreaView
       edges={['top']}
       style={[styles.root, { backgroundColor: c.background }]}
     >
-      {/* Header */}
+      {/* Nav bar — iOS: back chevron, centred headline, text action */}
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="arrow-back" size={24} color={c.text} />
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={({ pressed }) => [
+            styles.headerSide,
+            pressed && { opacity: PRESSED_OPACITY },
+          ]}
+        >
+          <Ionicons name="chevron-back" size={28} color={c.tint} />
         </Pressable>
-        <ThemedText style={styles.title}>Activity</ThemedText>
+        <ThemedText variant="headline" style={styles.title}>
+          Activity
+        </ThemedText>
         <Pressable
           onPress={() => clearAll()}
           hitSlop={12}
-          disabled={notifications.length === 0}
+          disabled={empty}
+          style={({ pressed }) => [
+            styles.headerSide,
+            styles.headerRight,
+            pressed && { opacity: PRESSED_OPACITY },
+          ]}
         >
           <ThemedText
-            style={[
-              styles.clearText,
-              { color: notifications.length === 0 ? c.textSubtle : c.tint },
-            ]}
+            variant="body"
+            numberOfLines={1}
+            style={{ color: empty ? c.textSubtle : c.tint }}
           >
             Clear all
           </ThemedText>
         </Pressable>
       </View>
 
-      {notifications.length === 0 ? (
+      {empty ? (
         <View style={styles.empty}>
-          <View style={[styles.emptyIcon, { backgroundColor: c.surfaceAlt }]}>
-            <Ionicons name="notifications-off-outline" size={32} color={c.textMuted} />
-          </View>
-          <ThemedText style={styles.emptyTitle}>Nothing yet</ThemedText>
-          <ThemedText style={[styles.emptySub, { color: c.textMuted }]}>
+          <Ionicons
+            name="notifications-off-outline"
+            size={56}
+            color={c.textSubtle}
+            style={styles.emptyIcon}
+          />
+          <ThemedText variant="title2" style={styles.center}>
+            No Activity Yet
+          </ThemedText>
+          <ThemedText
+            variant="body"
+            style={[styles.center, { color: c.textMuted }]}
+          >
             Activity from your planes and chats will show up here.
           </ThemedText>
         </View>
@@ -103,6 +128,8 @@ export default function NotificationsScreen() {
 
 // ---------------------------------------------------------------------------
 
+const ICON_SIZE = 40;
+
 function NotificationRow({
   notification,
   onPress,
@@ -122,45 +149,54 @@ function NotificationRow({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        { backgroundColor: pressed ? c.surfaceAlt : 'transparent' },
-        !notification.read && { backgroundColor: c.tintMuted + '20' },
+        pressed && { backgroundColor: c.surfaceAlt },
       ]}
     >
-      <View
-        style={[
-          styles.iconWrap,
-          { backgroundColor: tint + '22', borderColor: tint + '55' },
-        ]}
-      >
+      {/* Unread dot sits in the leading gutter, like Mail. */}
+      <View style={styles.dotSlot}>
+        {!notification.read ? (
+          <View style={[styles.unreadDot, { backgroundColor: c.tint }]} />
+        ) : null}
+      </View>
+
+      <View style={[styles.iconWrap, { backgroundColor: tint + '1F' }]}>
         <Ionicons name={icon} size={20} color={tint} />
       </View>
 
       <View style={styles.rowText}>
-        <ThemedText style={styles.rowTitle} numberOfLines={2}>
-          {notification.title}
-        </ThemedText>
+        <View style={styles.titleLine}>
+          <ThemedText
+            variant="subheadline"
+            style={styles.rowTitle}
+            numberOfLines={2}
+          >
+            {notification.title}
+          </ThemedText>
+          <ThemedText variant="footnote" style={{ color: c.textMuted }}>
+            {timeAgo(notification.createdAt)}
+          </ThemedText>
+        </View>
         {notification.body ? (
           <ThemedText
-            style={[styles.rowBody, { color: c.textMuted }]}
+            variant="subheadline"
+            style={{ color: c.textMuted }}
             numberOfLines={2}
           >
             {notification.body}
           </ThemedText>
         ) : null}
-        <ThemedText style={[styles.rowTime, { color: c.textSubtle }]}>
-          {timeAgo(notification.createdAt)}
-        </ThemedText>
       </View>
 
       <Pressable
         onPress={onDismiss}
         hitSlop={10}
+        accessibilityLabel="Dismiss"
         style={({ pressed }) => [
           styles.dismiss,
-          pressed && { opacity: 0.5 },
+          pressed && { opacity: PRESSED_OPACITY },
         ]}
       >
-        <Ionicons name="close" size={18} color={c.textSubtle} />
+        <Ionicons name="close" size={16} color={c.textSubtle} />
       </Pressable>
     </Pressable>
   );
@@ -205,62 +241,64 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    height: 44,
   },
-  title: {
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '700',
+  headerSide: {
+    minWidth: 72,
+    height: 44,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
   },
-  clearText: { fontSize: 14, fontWeight: '600' },
+  headerRight: { alignItems: 'flex-end', paddingRight: Spacing.sm },
+  title: { flex: 1, textAlign: 'center' },
   listContent: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.lg,
+    paddingBottom: Spacing['2xl'],
   },
+  // Inset to the text column: dot gutter (8 + 12) + icon (40) + gap (12).
   separator: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 56,
+    marginLeft: Spacing.sm + Spacing.md + ICON_SIZE + Spacing.md,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.sm,
+    paddingLeft: Spacing.sm,
+    paddingRight: Spacing.lg,
     paddingVertical: Spacing.md,
-    borderRadius: Radii.lg,
   },
+  dotSlot: {
+    width: Spacing.md,
+    height: ICON_SIZE,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  unreadDot: { width: 8, height: 8, borderRadius: 4 },
   iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: Radii.pill,
+    width: ICON_SIZE,
+    height: ICON_SIZE,
+    borderRadius: ICON_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
+    marginRight: Spacing.md,
   },
-  rowText: { flex: 1, gap: 2 },
-  rowTitle: { fontSize: 15, fontWeight: '600' },
-  rowBody: { fontSize: 13 },
-  rowTime: { fontSize: 11, marginTop: 2 },
-  dismiss: { paddingTop: 2 },
+  rowText: { flex: 1, gap: 2, minWidth: 0 },
+  titleLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+  },
+  rowTitle: { flex: 1, fontWeight: '600' },
+  dismiss: { paddingTop: 2, paddingLeft: Spacing.sm },
 
   empty: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.sm,
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing['2xl'],
+    paddingBottom: Spacing['3xl'],
   },
-  emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.sm,
-  },
-  emptyTitle: { fontSize: 18, fontWeight: '700' },
-  emptySub: { fontSize: 14, textAlign: 'center' },
+  emptyIcon: { marginBottom: Spacing.sm },
+  center: { textAlign: 'center' },
 });

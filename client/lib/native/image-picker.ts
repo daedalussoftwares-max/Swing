@@ -1,7 +1,6 @@
 /**
  * Image picker shim (replaces expo-image-picker).
  */
-import { PermissionsAndroid, Platform } from 'react-native';
 import {
   launchImageLibrary,
   type ImagePickerResponse,
@@ -19,15 +18,17 @@ type PickerResult = {
   assets: Asset[];
 };
 
+/**
+ * Picking a photo needs no permission: Android uses the system Photo Picker
+ * (PickVisualMedia) and iOS uses PHPicker, which only hand the app the one
+ * photo the user chose. Asking for READ_MEDIA_IMAGES here would never show a
+ * dialog (it isn't declared, by design — Google Play only allows it for apps
+ * that need the whole library) and would block the picker. Kept so callers
+ * stay unchanged.
+ */
 export async function requestMediaLibraryPermissionsAsync(): Promise<{
   granted: boolean;
 }> {
-  if (Platform.OS === 'android') {
-    const granted = await PermissionsAndroid.request(
-      PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES,
-    );
-    return { granted: granted === PermissionsAndroid.RESULTS.GRANTED };
-  }
   return { granted: true };
 }
 

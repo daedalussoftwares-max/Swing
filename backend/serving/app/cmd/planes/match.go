@@ -328,8 +328,8 @@ func buildCandidateQuery(cq candidateQuery) (string, []any) {
 	return query, args
 }
 
-func logPick(planeID, senderID stdid.UUID, res pickResult) {
-	logx.Info("plane recipient picked",
+func logPick(ctx context.Context, planeID, senderID stdid.UUID, res pickResult) {
+	logx.InfoCtx(ctx, "plane recipient picked",
 		"plane_id", planeID.String(),
 		"sender_id", senderID.String(),
 		"recipient_id", res.AccountID.String(),

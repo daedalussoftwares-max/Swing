@@ -25,7 +25,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/avatar';
 import { FriendsCelebration } from '@/components/friends-celebration';
+import { ImageViewerModal } from '@/components/image-viewer-modal';
 import { describeSentFilters } from '@/components/plane-filter-model';
 import {
   FlyingDots,
@@ -33,7 +35,7 @@ import {
   planeStatusMeta,
 } from '@/components/plane-status';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useChatsActions } from '@/lib/chats-context';
 import { useInboxPlanes } from '@/lib/inbox-planes-context';
@@ -49,6 +51,7 @@ export default function PlaneDetailScreen() {
   }>();
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
+  const pageBg = scheme === 'dark' ? c.background : c.surfaceAlt;
   const router = useRouter();
   const { acceptPlane } = useChatsActions();
   const {
@@ -67,6 +70,7 @@ export default function PlaneDetailScreen() {
   // optimistically, but we still need it for the celebration dialog.
   const [held, setHeld] = useState<Plane | null>(null);
   const [busy, setBusy] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   // Try the inbound mock list first; fall back to the user's own outbox
   // if `readOnly=1` is set (or if the id matches an outgoing plane).
@@ -81,11 +85,17 @@ export default function PlaneDetailScreen() {
   const plane = incoming ?? (held && held.id === id ? held : undefined);
   if (!plane) {
     return (
-      <SafeAreaView style={[styles.root, { backgroundColor: c.background }]}>
+      <SafeAreaView style={[styles.root, { backgroundColor: pageBg }]}>
         <View style={styles.notFound}>
-          <ThemedText style={styles.notFoundText}>Plane not found.</ThemedText>
-          <Pressable onPress={() => router.back()}>
-            <ThemedText style={{ color: c.tint, marginTop: Spacing.md }}>
+          <ThemedText variant="body" style={{ color: c.textMuted }}>
+            Plane not found.
+          </ThemedText>
+          <Pressable
+            onPress={() => router.back()}
+            hitSlop={12}
+            style={({ pressed }) => pressed && { opacity: PRESSED_OPACITY }}
+          >
+            <ThemedText variant="body" style={{ color: c.tint, marginTop: Spacing.md }}>
               Go back
             </ThemedText>
           </Pressable>
@@ -152,15 +162,23 @@ export default function PlaneDetailScreen() {
   return (
     <SafeAreaView
       edges={['top', 'bottom']}
-      style={[styles.root, { backgroundColor: c.background }]}
+      style={[styles.root, { backgroundColor: pageBg }]}
     >
       {/* Header */}
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={26} color={c.text} />
+        <Pressable
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={({ pressed }) => [
+            styles.headerBtn,
+            pressed && { opacity: PRESSED_OPACITY },
+          ]}
+        >
+          <Ionicons name="chevron-back" size={28} color={c.tint} />
         </Pressable>
-        <ThemedText style={styles.headerTitle}>Paper plane</ThemedText>
-        <View style={styles.headerRight} />
+        <ThemedText variant="headline">Paper plane</ThemedText>
+        <View style={styles.headerBtn} />
       </View>
 
       <ScrollView
@@ -172,21 +190,24 @@ export default function PlaneDetailScreen() {
           onPress={openProfile}
           style={({ pressed }) => [
             styles.senderCard,
-            {
-              backgroundColor: c.surface,
-              borderColor: c.border,
-              opacity: pressed ? 0.85 : 1,
-            },
+            { backgroundColor: pressed ? c.border : c.surface },
           ]}
         >
-          <View style={[styles.avatar, { backgroundColor: c.tintMuted }]}>
-            <ThemedText style={[styles.avatarInitial, { color: c.tintPressed }]}>
-              {plane.sender.name.charAt(0).toUpperCase()}
-            </ThemedText>
-          </View>
+          {/* Photo → full screen; the rest of the row → profile. */}
+          <Avatar
+            uri={plane.sender.avatarUrl}
+            name={plane.sender.name}
+            size={52}
+            onPress={plane.sender.avatarUrl ? () => setPhotoOpen(true) : undefined}
+          />
           <View style={styles.senderText}>
-            <ThemedText style={styles.senderName}>{plane.sender.name}</ThemedText>
-            <ThemedText style={[styles.senderMeta, { color: c.textMuted }]}>
+            <ThemedText variant="headline" numberOfLines={1}>
+              {plane.sender.name}
+            </ThemedText>
+            <ThemedText
+              variant="subheadline"
+              style={[styles.senderMeta, { color: c.textMuted }]}
+            >
               {[
                 plane.sender.ageBadge || null,
                 plane.sender.distanceKm > 0 ? `${plane.sender.distanceKm} km away` : null,
@@ -196,7 +217,7 @@ export default function PlaneDetailScreen() {
                 .join(' · ') || 'On Swing'}
             </ThemedText>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={c.textSubtle} />
+          <Ionicons name="chevron-forward" size={17} color={c.textSubtle} />
         </Pressable>
 
         {/* The plane "paper" itself */}
@@ -204,43 +225,45 @@ export default function PlaneDetailScreen() {
           entering={FadeInDown.springify().damping(15)}
           style={[
             styles.paper,
+            scheme === 'dark' ? styles.paperDark : styles.paperLight,
             { backgroundColor: c.surface, borderColor: c.border },
           ]}
         >
           <View style={styles.paperIconWrap}>
-            <Ionicons name="paper-plane" size={28} color={c.tint} />
+            <View style={[styles.paperIcon, { backgroundColor: c.tintMuted }]}>
+              <Ionicons name="paper-plane" size={22} color={c.tint} />
+            </View>
           </View>
           <ThemedText style={styles.message}>{plane.message}</ThemedText>
 
-          {/* Dotted divider */}
-          <View style={styles.dotsRow}>
-            {Array.from({ length: 28 }).map((_, i) => (
-              <View
-                key={i}
-                style={[styles.dot, { backgroundColor: c.borderStrong }]}
-              />
-            ))}
-          </View>
+          <View style={[styles.divider, { backgroundColor: c.border }]} />
 
-          <ThemedText style={[styles.timestamp, { color: c.textMuted }]}>
+          <ThemedText
+            variant="footnote"
+            style={[styles.timestamp, { color: c.textMuted }]}
+          >
             Sent {timeAgo(plane.sentAt)}
           </ThemedText>
         </Animated.View>
       </ScrollView>
 
       {/* Bottom action bar */}
-      <View style={[styles.actionBar, { borderTopColor: c.border }]}>
+      <View
+        style={[
+          styles.actionBar,
+          { borderTopColor: c.border, backgroundColor: pageBg },
+        ]}
+      >
         <SpringButton
           onPress={handleReject}
           disabled={busy}
           style={[
             styles.actionButton,
-            styles.rejectButton,
-            { backgroundColor: c.surface, borderColor: c.border },
+            { backgroundColor: scheme === 'dark' ? c.surfaceAlt : c.surface },
           ]}
         >
-          <Ionicons name="close" size={22} color={c.danger} />
-          <ThemedText style={[styles.actionLabel, { color: c.danger }]}>
+          <Ionicons name="close" size={22} color={c.text} />
+          <ThemedText variant="headline" style={{ color: c.text }}>
             Pass it on
           </ThemedText>
         </SpringButton>
@@ -249,12 +272,11 @@ export default function PlaneDetailScreen() {
           disabled={busy}
           style={[
             styles.actionButton,
-            styles.acceptButton,
-            { backgroundColor: c.success, opacity: busy ? 0.7 : 1 },
+            { backgroundColor: c.success, opacity: busy ? 0.6 : 1 },
           ]}
         >
-          <Ionicons name="checkmark" size={22} color="#fff" />
-          <ThemedText style={[styles.actionLabel, { color: '#fff' }]}>
+          <Ionicons name="checkmark" size={22} color="#FFFFFF" />
+          <ThemedText variant="headline" style={{ color: '#FFFFFF' }}>
             Accept
           </ThemedText>
         </SpringButton>
@@ -268,6 +290,14 @@ export default function PlaneDetailScreen() {
         onDismiss={dismissCelebration}
         onStartChat={startCelebrationChat}
       />
+
+      {photoOpen && plane.sender.avatarUrl ? (
+        <ImageViewerModal
+          uri={plane.sender.avatarUrl}
+          align="top"
+          onClose={() => setPhotoOpen(false)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -280,6 +310,7 @@ export default function PlaneDetailScreen() {
 function SentPlaneDetail({ plane }: { plane: LiveSentPlane }) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
+  const pageBg = scheme === 'dark' ? c.background : c.surfaceAlt;
   const router = useRouter();
   const meta = planeStatusMeta(plane, c);
   const passed = passedOnLabel(plane);
@@ -295,14 +326,22 @@ function SentPlaneDetail({ plane }: { plane: LiveSentPlane }) {
   return (
     <SafeAreaView
       edges={['top', 'bottom']}
-      style={[styles.root, { backgroundColor: c.background }]}
+      style={[styles.root, { backgroundColor: pageBg }]}
     >
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={26} color={c.text} />
+        <Pressable
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={({ pressed }) => [
+            styles.headerBtn,
+            pressed && { opacity: PRESSED_OPACITY },
+          ]}
+        >
+          <Ionicons name="chevron-back" size={28} color={c.tint} />
         </Pressable>
-        <ThemedText style={styles.headerTitle}>Your plane</ThemedText>
-        <View style={styles.headerRight} />
+        <ThemedText variant="headline">Your plane</ThemedText>
+        <View style={styles.headerBtn} />
       </View>
 
       <ScrollView
@@ -318,9 +357,7 @@ function SentPlaneDetail({ plane }: { plane: LiveSentPlane }) {
           style={({ pressed }) => [
             styles.senderCard,
             {
-              backgroundColor: c.surface,
-              borderColor: c.border,
-              opacity: pressed && recipientId ? 0.85 : 1,
+              backgroundColor: pressed && recipientId ? c.border : c.surface,
             },
           ]}
         >
@@ -328,19 +365,22 @@ function SentPlaneDetail({ plane }: { plane: LiveSentPlane }) {
             {searching || !recipientName ? (
               <Ionicons name={meta.icon} size={22} color={meta.tint} />
             ) : (
-              <ThemedText style={[styles.avatarInitial, { color: meta.tint }]}>
+              <ThemedText variant="title3" style={{ color: meta.tint }}>
                 {recipientName.charAt(0).toUpperCase()}
               </ThemedText>
             )}
           </View>
           <View style={styles.senderText}>
             <View style={styles.statusRow}>
-              <ThemedText style={[styles.senderName, { color: meta.tint }]}>
+              <ThemedText variant="headline" style={[styles.statusLabel, { color: meta.tint }]}>
                 {meta.label}
               </ThemedText>
               {meta.animated ? <FlyingDots color={meta.tint} /> : null}
             </View>
-            <ThemedText style={[styles.senderMeta, { color: c.textMuted }]}>
+            <ThemedText
+              variant="subheadline"
+              style={[styles.senderMeta, { color: c.textMuted }]}
+            >
               {searching
                 ? 'Looking for the right person to catch it'
                 : [recipientLocation, passed].filter(Boolean).join(' · ') ||
@@ -348,7 +388,7 @@ function SentPlaneDetail({ plane }: { plane: LiveSentPlane }) {
             </ThemedText>
           </View>
           {recipientId ? (
-            <Ionicons name="chevron-forward" size={20} color={c.textSubtle} />
+            <Ionicons name="chevron-forward" size={17} color={c.textSubtle} />
           ) : null}
         </Pressable>
 
@@ -357,24 +397,23 @@ function SentPlaneDetail({ plane }: { plane: LiveSentPlane }) {
           entering={FadeInDown.springify().damping(15)}
           style={[
             styles.paper,
+            scheme === 'dark' ? styles.paperDark : styles.paperLight,
             { backgroundColor: c.surface, borderColor: c.border },
           ]}
         >
           <View style={styles.paperIconWrap}>
-            <Ionicons name="paper-plane" size={28} color={c.tint} />
+            <View style={[styles.paperIcon, { backgroundColor: c.tintMuted }]}>
+              <Ionicons name="paper-plane" size={22} color={c.tint} />
+            </View>
           </View>
           <ThemedText style={styles.message}>{plane.message}</ThemedText>
 
-          <View style={styles.dotsRow}>
-            {Array.from({ length: 28 }).map((_, i) => (
-              <View
-                key={i}
-                style={[styles.dot, { backgroundColor: c.borderStrong }]}
-              />
-            ))}
-          </View>
+          <View style={[styles.divider, { backgroundColor: c.border }]} />
 
-          <ThemedText style={[styles.timestamp, { color: c.textMuted }]}>
+          <ThemedText
+            variant="footnote"
+            style={[styles.timestamp, { color: c.textMuted }]}
+          >
             Sent {timeAgo(plane.sentAt)}
             {plane.respondedAt && plane.status === 'accepted'
               ? ` · accepted ${timeAgo(plane.respondedAt)}`
@@ -384,27 +423,27 @@ function SentPlaneDetail({ plane }: { plane: LiveSentPlane }) {
         </Animated.View>
 
         {/* Journey stats */}
-        <View
-          style={[
-            styles.filtersCard,
-            { backgroundColor: c.surface, borderColor: c.border },
-          ]}
-        >
-          <ThemedText style={[styles.filtersTitle, { color: c.textMuted }]}>
-            JOURNEY
+        <View style={styles.group}>
+          <ThemedText
+            variant="footnote"
+            style={[styles.groupHeader, { color: c.textMuted }]}
+          >
+            Journey
           </ThemedText>
-          <View style={styles.filtersChips}>
-            <FilterChip
-              icon="airplane-outline"
-              label={`${plane.hops ?? 0} ${(plane.hops ?? 0) === 1 ? 'stop' : 'stops'}`}
-            />
-            <FilterChip
-              icon="return-up-forward-outline"
-              label={passed ?? 'Not passed on yet'}
-            />
-            {filterLabel ? <FilterChip icon="options-outline" label={filterLabel} /> : (
-              <FilterChip icon="earth-outline" label="Anyone, anywhere" />
-            )}
+          <View style={[styles.filtersCard, { backgroundColor: c.surface }]}>
+            <View style={styles.filtersChips}>
+              <FilterChip
+                icon="airplane-outline"
+                label={`${plane.hops ?? 0} ${(plane.hops ?? 0) === 1 ? 'stop' : 'stops'}`}
+              />
+              <FilterChip
+                icon="return-up-forward-outline"
+                label={passed ?? 'Not passed on yet'}
+              />
+              {filterLabel ? <FilterChip icon="options-outline" label={filterLabel} /> : (
+                <FilterChip icon="earth-outline" label="Anyone, anywhere" />
+              )}
+            </View>
           </View>
         </View>
       </ScrollView>
@@ -423,13 +462,10 @@ function FilterChip({
   const c = Colors[scheme];
   return (
     <View
-      style={[
-        styles.filterChip,
-        { backgroundColor: c.surfaceAlt, borderColor: c.border },
-      ]}
+      style={[styles.filterChip, { backgroundColor: c.surfaceAlt }]}
     >
       <Ionicons name={icon} size={13} color={c.textMuted} />
-      <ThemedText style={[styles.filterChipText, { color: c.text }]}>
+      <ThemedText variant="footnote" style={{ color: c.text }}>
         {label}
       </ThemedText>
     </View>
@@ -493,93 +529,89 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
+    height: 44,
+    paddingHorizontal: Spacing.xs,
   },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  headerRight: {
-    width: 26,
+  headerBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scrollContent: {
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.xl,
-    gap: Spacing.lg,
+    gap: Spacing.xl,
   },
   senderCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    padding: Spacing.lg,
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radii.button,
   },
   avatar: {
-    width: 52,
-    height: 52,
+    width: 48,
+    height: 48,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitial: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
   senderText: {
     flex: 1,
   },
-  senderName: {
-    fontSize: 16,
-    fontWeight: '600',
+  statusLabel: {
+    flexShrink: 1,
   },
   senderMeta: {
-    fontSize: 13,
     marginTop: 2,
   },
   paper: {
-    padding: Spacing.xl,
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    transform: [{ rotate: '-0.6deg' }],
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.lg,
+    borderRadius: 22,
+  },
+  paperLight: {
     shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
+    shadowOpacity: 0.06,
+    shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
+    elevation: 3,
+  },
+  paperDark: {
+    borderWidth: StyleSheet.hairlineWidth,
   },
   paperIconWrap: {
     alignItems: 'center',
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.lg,
+  },
+  paperIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   message: {
-    fontSize: 19,
-    lineHeight: 28,
-    fontStyle: 'italic',
+    ...Type.body,
+    lineHeight: 26,
     textAlign: 'center',
   },
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
+  divider: {
+    height: StyleSheet.hairlineWidth,
     marginTop: Spacing.xl,
   },
-  dot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-  },
   timestamp: {
-    fontSize: 12,
     textAlign: 'center',
     marginTop: Spacing.md,
   },
   actionBar: {
     flexDirection: 'row',
     gap: Spacing.md,
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -589,53 +621,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.sm,
-    paddingVertical: 14,
-    borderRadius: Radii.pill,
+    height: 50,
+    borderRadius: Radii.button,
   },
-  rejectButton: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  acceptButton: {},
   springWrap: { flex: 1 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  actionLabel: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs + 2 },
   notFound: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  notFoundText: {
-    fontSize: 16,
-  },
 
   // Read-only variant
-  filtersCard: {
-    padding: Spacing.md,
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: Spacing.sm,
+  group: {
+    gap: Spacing.sm - 2,
   },
-  filtersTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
+  groupHeader: {
+    textTransform: 'uppercase',
+    paddingHorizontal: Spacing.lg,
+  },
+  filtersCard: {
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radii.button,
   },
   filtersChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: Spacing.sm,
   },
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm + 2,
+    paddingVertical: Spacing.xs,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  filterChipText: { fontSize: 12, fontWeight: '500' },
 });

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"lib/stdid"
+
+	"serving/app/pkg/logx"
 )
 
 const Header = "X-Request-Id"
@@ -56,6 +58,9 @@ func Middleware(next http.Handler) http.Handler {
 			id = newID()
 		}
 		w.Header().Set(Header, id)
-		next.ServeHTTP(w, r.WithContext(withContext(r.Context(), id)))
+		// Fresh log scope per request (clear_context), then request_id.
+		ctx := logx.NewScope(withContext(r.Context(), id))
+		ctx = logx.SetContext(ctx, "request_id", id)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

@@ -1,7 +1,7 @@
 import 'react-native-gesture-handler';
 import { CommonActions, NavigationContainer } from '@react-navigation/native';
 import { useEffect } from 'react';
-import { ActivityIndicator, StatusBar, View } from 'react-native';
+import { ActivityIndicator, Platform, StatusBar, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
   initialWindowMetrics,
@@ -17,11 +17,16 @@ import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { ChatsProvider } from '@/lib/chats-context';
 import { NotificationsProvider } from '@/lib/notifications-context';
 import { PlaneBalanceProvider } from '@/lib/plane-balance-context';
+import { setContext as setLogContext } from '@/lib/logger';
+import { newRequestId } from '@/lib/request-id';
 import { navigationRef } from '@/lib/router';
 import { InboxPlanesProvider } from '@/lib/inbox-planes-context';
 import { SentPlanesProvider } from '@/lib/sent-planes-context';
 import { UserSettingsProvider } from '@/lib/user-settings-context';
 import { RootNavigator } from '@/navigation/RootNavigator';
+
+// Log context for the whole app session (see lib/logger).
+setLogContext({ session_id: newRequestId(), app_id: `swing-${Platform.OS}` });
 
 const AUTH_ROUTES = new Set(['Splash', 'Signup', 'Signin', 'ProfileSetup']);
 

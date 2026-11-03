@@ -4,6 +4,9 @@ A social messaging app where users send "paper plane" messages to random people 
 
 > The product name is a working title and may change before launch.
 
+> **New here? Start with [docs/DEVELOPER-GUIDE.md](docs/DEVELOPER-GUIDE.md)** — setup, daily run
+> commands and the debug APK build. Some sections below are older (Expo-era) notes.
+
 ## Repository structure
 
 ```

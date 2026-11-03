@@ -26,7 +26,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BlockingLoader } from '@/components/blocking-loader';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { humanizeAuthError, useAuth } from '@/lib/auth-context';
 import { useUserSettings } from '@/lib/user-settings-context';
@@ -95,18 +95,32 @@ export default function SettingsScreen() {
     );
   };
 
+  const pageBg = scheme === 'dark' ? c.background : c.surfaceAlt;
+
   return (
     <SafeAreaView
       edges={['top']}
-      style={[styles.root, { backgroundColor: c.background }]}
+      style={[styles.root, { backgroundColor: pageBg }]}
     >
-      {/* Header */}
+      {/* Nav bar — standard iOS: back chevron, centred headline title */}
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} disabled={busy}>
-          <Ionicons name="arrow-back" size={24} color={c.text} />
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={12}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={({ pressed }) => [
+            styles.headerSide,
+            pressed && { opacity: PRESSED_OPACITY },
+          ]}
+        >
+          <Ionicons name="chevron-back" size={28} color={c.tint} />
         </Pressable>
-        <ThemedText style={styles.title}>Settings</ThemedText>
-        <View style={{ width: 24 }} />
+        <ThemedText variant="headline" style={styles.title}>
+          Settings
+        </ThemedText>
+        <View style={styles.headerSide} />
       </View>
 
       <ScrollView
@@ -115,23 +129,22 @@ export default function SettingsScreen() {
         scrollEnabled={!busy}
       >
         {/* Account card */}
-        <View
-          style={[
-            styles.accountCard,
-            { backgroundColor: c.surfaceAlt, borderColor: c.border },
-          ]}
-        >
+        <View style={[styles.accountCard, { backgroundColor: c.surface }]}>
           <View style={[styles.accountAvatar, { backgroundColor: c.tintMuted }]}>
             <ThemedText
-              style={[styles.accountInitial, { color: c.tintPressed }]}
+              variant="title2"
+              style={{ color: c.tintPressed }}
             >
               {user.name.charAt(0).toUpperCase()}
             </ThemedText>
           </View>
-          <View style={{ flex: 1 }}>
-            <ThemedText style={styles.accountName}>{user.name}</ThemedText>
+          <View style={styles.accountText}>
+            <ThemedText variant="title3" numberOfLines={1}>
+              {user.name}
+            </ThemedText>
             <ThemedText
-              style={[styles.accountSub, { color: c.textMuted }]}
+              variant="subheadline"
+              style={{ color: c.textMuted }}
               numberOfLines={1}
             >
               @{user.username} · joined {new Date(user.joinedAt).toLocaleDateString()}
@@ -142,21 +155,24 @@ export default function SettingsScreen() {
         {/* Preferences */}
         <Section title="Preferences">
           <ToggleRow
-            icon="volume-high-outline"
+            icon="volume-high"
+            iconBg="#FF2D55"
             label="Sounds"
             description="Tap & send feedback inside Swing"
             value={sound}
             onValueChange={setSound}
           />
           <ToggleRow
-            icon="notifications-outline"
+            icon="notifications"
+            iconBg="#FF3B30"
             label="Push notifications"
             description="New planes, accepts, reactions"
             value={pushNotifications}
             onValueChange={setPushNotifications}
           />
           <ToggleRow
-            icon="moon-outline"
+            icon="moon"
+            iconBg="#5856D6"
             label="Dark mode"
             description={
               themePref === 'system'
@@ -167,13 +183,22 @@ export default function SettingsScreen() {
             }
             value={isDarkMode}
             onValueChange={handleToggleDark}
+            last={themePref === 'system'}
           />
           {themePref !== 'system' ? (
-            <Pressable onPress={handleResetTheme} style={styles.subActionRow}>
-              <Ionicons name="refresh-outline" size={16} color={c.tint} />
-              <ThemedText style={[styles.subActionText, { color: c.tint }]}>
-                Reset to system theme
-              </ThemedText>
+            <Pressable
+              onPress={handleResetTheme}
+              style={({ pressed }) => [
+                styles.row,
+                pressed && { backgroundColor: c.surfaceAlt },
+              ]}
+            >
+              <View style={styles.iconSpacer} />
+              <View style={styles.rowBody}>
+                <ThemedText variant="body" style={{ color: c.tint }}>
+                  Reset to system theme
+                </ThemedText>
+              </View>
             </Pressable>
           ) : null}
         </Section>
@@ -181,22 +206,26 @@ export default function SettingsScreen() {
         {/* Privacy / support */}
         <Section title="About">
           <ListRow
-            icon="lock-closed-outline"
+            icon="lock-closed"
+            iconBg="#007AFF"
             label="Privacy"
             onPress={() =>
               Alert.alert('Coming soon', 'Privacy controls land with the backend.')
             }
           />
           <ListRow
-            icon="document-text-outline"
+            icon="document-text"
+            iconBg="#8E8E93"
             label="Terms of service"
             onPress={() =>
               Alert.alert('Coming soon', 'Will open the hosted terms page.')
             }
           />
           <ListRow
-            icon="help-circle-outline"
+            icon="help-circle"
+            iconBg="#34C759"
             label="Help & feedback"
+            last
             onPress={() =>
               Alert.alert(
                 'Help & feedback',
@@ -209,8 +238,8 @@ export default function SettingsScreen() {
         {/* Account */}
         <Section title="Account">
           <ListRow
-            icon="log-out-outline"
             label="Log out"
+            destructive
             onPress={() =>
               Alert.alert(
                 'Log out?',
@@ -235,15 +264,15 @@ export default function SettingsScreen() {
             }
           />
           <ListRow
-            icon="trash-outline"
             label="Delete account"
             destructive
+            last
             onPress={confirmDelete}
           />
         </Section>
 
         <View style={styles.footer}>
-          <ThemedText style={[styles.footerText, { color: c.textSubtle }]}>
+          <ThemedText variant="footnote" style={{ color: c.textMuted }}>
             Swing · v0.1.0
           </ThemedText>
         </View>
@@ -259,6 +288,8 @@ export default function SettingsScreen() {
 
 // ---------------------------------------------------------------------------
 
+const ICON_TILE = 29;
+
 function Section({
   title,
   children,
@@ -270,88 +301,125 @@ function Section({
   const c = Colors[scheme];
   return (
     <View style={styles.section}>
-      <ThemedText style={[styles.sectionTitle, { color: c.textMuted }]}>
-        {title.toUpperCase()}
-      </ThemedText>
-      <View
-        style={[
-          styles.sectionCard,
-          { backgroundColor: c.surface, borderColor: c.border },
-        ]}
+      <ThemedText
+        variant="footnote"
+        style={[styles.sectionTitle, { color: c.textMuted }]}
       >
+        {title}
+      </ThemedText>
+      <View style={[styles.sectionCard, { backgroundColor: c.surface }]}>
         {children}
       </View>
     </View>
   );
 }
 
+function IconTile({
+  icon,
+  bg,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  bg: string;
+}) {
+  return (
+    <View style={[styles.iconTile, { backgroundColor: bg }]}>
+      <Ionicons name={icon} size={17} color="#FFFFFF" />
+    </View>
+  );
+}
+
 function ToggleRow({
   icon,
+  iconBg,
   label,
   description,
   value,
   onValueChange,
+  last,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
+  iconBg: string;
   label: string;
   description?: string;
   value: boolean;
   onValueChange: (v: boolean) => void;
+  last?: boolean;
 }) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
   return (
-    <View style={[styles.row, { borderBottomColor: c.border }]}>
-      <Ionicons name={icon} size={20} color={c.text} />
-      <View style={styles.rowText}>
-        <ThemedText style={styles.rowLabel}>{label}</ThemedText>
-        {description ? (
-          <ThemedText style={[styles.rowDesc, { color: c.textMuted }]}>
-            {description}
-          </ThemedText>
-        ) : null}
+    <View style={styles.row}>
+      <IconTile icon={icon} bg={iconBg} />
+      <View
+        style={[
+          styles.rowBody,
+          !last && styles.rowSeparator,
+          !last && { borderBottomColor: c.border },
+        ]}
+      >
+        <View style={styles.rowText}>
+          <ThemedText variant="body">{label}</ThemedText>
+          {description ? (
+            <ThemedText variant="footnote" style={{ color: c.textMuted }}>
+              {description}
+            </ThemedText>
+          ) : null}
+        </View>
+        <Switch
+          value={value}
+          onValueChange={onValueChange}
+          trackColor={{ false: c.borderStrong, true: c.success }}
+          thumbColor="#FFFFFF"
+          ios_backgroundColor={c.borderStrong}
+        />
       </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        trackColor={{ false: c.borderStrong, true: c.tint }}
-        thumbColor="#fff"
-        ios_backgroundColor={c.borderStrong}
-      />
     </View>
   );
 }
 
 function ListRow({
   icon,
+  iconBg,
   label,
   destructive,
+  last,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon?: keyof typeof Ionicons.glyphMap;
+  iconBg?: string;
   label: string;
   destructive?: boolean;
+  last?: boolean;
   onPress: () => void;
 }) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
-  const color = destructive ? c.danger : c.text;
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        { borderBottomColor: c.border },
         pressed && { backgroundColor: c.surfaceAlt },
       ]}
     >
-      <Ionicons name={icon} size={20} color={color} />
-      <View style={styles.rowText}>
-        <ThemedText style={[styles.rowLabel, { color }]}>{label}</ThemedText>
+      {icon && iconBg ? <IconTile icon={icon} bg={iconBg} /> : null}
+      <View
+        style={[
+          styles.rowBody,
+          !last && styles.rowSeparator,
+          !last && { borderBottomColor: c.border },
+        ]}
+      >
+        <ThemedText
+          variant="body"
+          style={[styles.rowText, { color: destructive ? c.danger : c.text }]}
+        >
+          {label}
+        </ThemedText>
+        {!destructive ? (
+          <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
+        ) : null}
       </View>
-      {!destructive ? (
-        <Ionicons name="chevron-forward" size={18} color={c.textSubtle} />
-      ) : null}
     </Pressable>
   );
 }
@@ -361,70 +429,78 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    height: 44,
   },
-  title: { flex: 1, textAlign: 'center', fontSize: 18, fontWeight: '700' },
+  headerSide: {
+    width: 44,
+    height: 44,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  title: { flex: 1, textAlign: 'center' },
   scroll: {
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing['2xl'],
   },
 
   accountCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginBottom: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderRadius: Radii.button,
+    marginBottom: Spacing['2xl'],
   },
   accountAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  accountInitial: { fontSize: 20, fontWeight: '700' },
-  accountName: { fontSize: 15, fontWeight: '700' },
-  accountSub: { fontSize: 12, marginTop: 2 },
+  accountText: { flex: 1, minWidth: 0, gap: 2 },
 
-  section: { marginBottom: Spacing.lg },
+  section: { marginBottom: Spacing['2xl'] },
   sectionTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginLeft: Spacing.sm,
-    marginBottom: Spacing.xs,
+    marginLeft: Spacing.lg,
+    marginBottom: Spacing.sm - 2,
   },
   sectionCard: {
-    borderRadius: Radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.button,
     overflow: 'hidden',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingLeft: Spacing.lg,
+    minHeight: 48,
   },
-  rowText: { flex: 1 },
-  rowLabel: { fontSize: 15, fontWeight: '500' },
-  rowDesc: { fontSize: 12, marginTop: 2 },
-
-  subActionRow: {
+  iconTile: {
+    width: ICON_TILE,
+    height: ICON_TILE,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: Spacing.lg,
+  },
+  iconSpacer: { width: ICON_TILE, marginRight: Spacing.lg },
+  // Separator lives on the row body so the hairline is inset past the icon,
+  // exactly like UITableView inset-grouped cells.
+  rowBody: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    alignSelf: 'stretch',
+    gap: Spacing.sm,
+    paddingRight: Spacing.lg,
+    paddingVertical: Spacing.md - 1,
+    minHeight: 48,
   },
-  subActionText: { fontSize: 13, fontWeight: '600' },
+  rowSeparator: { borderBottomWidth: StyleSheet.hairlineWidth },
+  rowText: { flex: 1, gap: 1 },
 
-  footer: { alignItems: 'center', paddingVertical: Spacing.lg },
-  footerText: { fontSize: 12 },
+  footer: { alignItems: 'center', paddingTop: Spacing.sm },
 });

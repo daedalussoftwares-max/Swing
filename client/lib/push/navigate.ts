@@ -4,13 +4,15 @@
  *   chat_message   { chatId, messageId, senderId } → Chat
  *   plane_received { planeId }                     → PlaneDetail
  *   plane_accepted { planeId, chatId? }            → Chat, else Notifications
+ *   planes_refilled {}                             → Send tab
  */
 import type { RootStackParamList } from '@/navigation/types';
 
 export type PushTarget =
   | { name: 'Chat'; params: RootStackParamList['Chat'] }
   | { name: 'PlaneDetail'; params: RootStackParamList['PlaneDetail'] }
-  | { name: 'Notifications'; params?: undefined };
+  | { name: 'Notifications'; params?: undefined }
+  | { name: 'Send'; params?: undefined };
 
 type PushData = Record<string, string | object> | undefined;
 
@@ -32,6 +34,8 @@ export function pushTargetFromData(data: PushData): PushTarget | null {
         : { name: 'Notifications' };
     case 'plane_accepted':
       return chatId ? { name: 'Chat', params: { chatId } } : { name: 'Notifications' };
+    case 'planes_refilled':
+      return { name: 'Send' };
     default:
       return null;
   }

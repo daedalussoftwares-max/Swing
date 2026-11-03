@@ -11,10 +11,10 @@ const (
 	defVersion        = "dev"
 	argBuildTimestamp = "BUILD_TIMESTAMP"
 
-	envDatabaseURL     = "DATABASE_URL"
-	envJWTSecret       = "JWT_SECRET"
-	envGoogleClientID  = "GOOGLE_CLIENT_ID"
-	envPort            = "PORT"
+	envDatabaseURL    = "DATABASE_URL"
+	envJWTSecret      = "JWT_SECRET"
+	envGoogleClientID = "GOOGLE_CLIENT_ID"
+	envPort           = "PORT"
 
 	envR2AccountID       = "R2_ACCOUNT_ID"
 	envR2AccessKeyID     = "R2_ACCESS_KEY_ID"

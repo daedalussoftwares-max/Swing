@@ -25,7 +25,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii } from '@/constants/theme';
+import { Colors, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import type { LiveSentPlane } from '@/lib/planes-mapper';
 import type { SentPlane, SentPlaneStatus } from '@/types/sent-plane';
@@ -180,7 +180,7 @@ export const PlaneStatusPill = memo(function PlaneStatusPill({
   const meta = planeStatusMeta(plane, c);
   return (
     <View style={[styles.pill, { backgroundColor: meta.tint + '1F' }]}>
-      <Ionicons name={meta.icon} size={12} color={meta.tint} />
+      <Ionicons name={meta.icon} size={11} color={meta.tint} />
       <ThemedText style={[styles.pillText, { color: meta.tint }]} numberOfLines={1}>
         {compact ? meta.short : meta.label}
       </ThemedText>
@@ -199,12 +199,12 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
     borderRadius: Radii.pill,
     alignSelf: 'flex-start',
     maxWidth: '100%',
   },
-  pillText: { fontSize: 11, fontWeight: '700', flexShrink: 1 },
+  pillText: { ...Type.caption1, fontWeight: '600', flexShrink: 1 },
 });

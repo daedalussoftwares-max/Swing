@@ -118,7 +118,7 @@ func (s *Service) List(ctx context.Context, accountID stdid.UUID) ([]ChatSummary
 			sum.Partner.LastActiveAt = &t
 		}
 		if s.hub != nil && !sum.BlockedByMe && !s.HasBlocked(ctx, sum.Partner.ID, accountID) {
-			sum.Partner.Online = s.hub.IsOnline(sum.Partner.ID)
+			sum.Partner.Online = s.hub.IsForeground(sum.Partner.ID)
 		}
 		if pinnedAt.Valid {
 			t := pinnedAt.Time

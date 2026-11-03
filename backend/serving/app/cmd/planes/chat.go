@@ -55,8 +55,7 @@ func createChatTx(
 	return existing, nil
 }
 
-// markPlaneAcceptedTx updates plane status only — used for dummy auto-accept
-// (no friendship, no chat).
+// markPlaneAcceptedTx updates plane status only.
 func markPlaneAcceptedTx(
 	ctx context.Context,
 	tx *sql.Tx,
@@ -72,14 +71,16 @@ func markPlaneAcceptedTx(
 	return err
 }
 
-// finalizeRealAcceptTx runs when a real user accepts — opens friendship + chat.
-func finalizeRealAcceptTx(
+// finalizeAcceptTx runs when a plane is accepted (by a real user, or
+// auto-accepted by a dummy) — opens friendship + chat.
+func finalizeAcceptTx(
 	ctx context.Context,
 	tx *sql.Tx,
 	planeID, senderID, recipientID stdid.UUID,
+	recipientIsDummy bool,
 	at time.Time,
 ) (stdid.UUID, error) {
-	if err := markPlaneAcceptedTx(ctx, tx, planeID, false, at); err != nil {
+	if err := markPlaneAcceptedTx(ctx, tx, planeID, recipientIsDummy, at); err != nil {
 		return stdid.UUID{}, err
 	}
 	if err := createFriendshipTx(ctx, tx, senderID, recipientID, at); err != nil {

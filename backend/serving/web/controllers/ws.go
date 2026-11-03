@@ -15,7 +15,6 @@ import (
 	"serving/app/pkg/background"
 	"serving/app/pkg/logx"
 	"serving/app/pkg/realtime"
-	"serving/app/pkg/requestid"
 )
 
 const (
@@ -51,13 +50,13 @@ func RealtimeWS(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if token == "" {
-		logx.Warn("ws auth failed", "reason", "missing_token", "request_id", requestid.FromContext(r.Context()))
+		logx.WarnCtx(r.Context(), "ws auth failed", "reason", "missing_token")
 		http.Error(w, "missing access token", http.StatusUnauthorized)
 		return
 	}
 	userID, err := common.Tokens.ParseAccess(token)
 	if err != nil {
-		logx.Warn("ws auth failed", "reason", "invalid_token", "request_id", requestid.FromContext(r.Context()))
+		logx.WarnCtx(r.Context(), "ws auth failed", "reason", "invalid_token")
 		http.Error(w, "invalid access token", http.StatusUnauthorized)
 		return
 	}
@@ -73,29 +72,31 @@ func RealtimeWS(w http.ResponseWriter, r *http.Request) {
 		CompressionMode:    websocket.CompressionDisabled,
 	})
 	if err != nil {
-		logx.Error("ws accept failed", err, "request_id", requestid.FromContext(r.Context()))
+		logx.ErrorCtx(r.Context(), "ws accept failed", err)
 		return
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "bye")
 
-	logx.Info("ws connected", "user_id", userID.String(), "request_id", requestid.FromContext(r.Context()))
+	logx.SetContext(r.Context(), "user_id", userID.String())
+	logx.InfoCtx(r.Context(), "ws connected")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	// Presence = "app open on screen" (WhatsApp-style), not "socket open":
+	// a backgrounded app keeps its socket for a while, but must not show
+	// a green dot. New sockets start as foreground.
 	rtConn := realtime.NewConn(userID)
-	firstConn := common.Realtime.ConnCount(userID) == 0
+	wasVisible := common.Realtime.IsForeground(userID)
 	common.Realtime.Register(rtConn)
-	if common.Chats != nil && firstConn {
-		background.Submit("ws.presence_connect", func(ctx context.Context) {
-			common.Chats.OnRealtimeConnect(ctx, userID)
-		})
+	if !wasVisible {
+		notifyPresence(userID, true)
 	}
 	defer func() {
-		if common.Realtime.Unregister(rtConn) && common.Chats != nil {
-			background.Submit("ws.presence_disconnect", func(ctx context.Context) {
-				common.Chats.OnRealtimeDisconnect(ctx, userID)
-			})
+		wasVisible := common.Realtime.IsForeground(userID)
+		lastConn := common.Realtime.Unregister(rtConn)
+		if lastConn || (wasVisible && !common.Realtime.IsForeground(userID)) {
+			notifyPresence(userID, false)
 		}
 	}()
 
@@ -104,7 +105,7 @@ func RealtimeWS(w http.ResponseWriter, r *http.Request) {
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
-			logx.Info("ws closed", "user_id", userID.String(), "request_id", requestid.FromContext(r.Context()))
+			logx.InfoCtx(r.Context(), "ws closed")
 			return
 		}
 		handleWSInbound(ctx, userID, rtConn, data)
@@ -155,7 +156,11 @@ func handleWSInbound(ctx context.Context, userID stdid.UUID, rtConn *realtime.Co
 		if err := json.Unmarshal(in.Data, &st); err != nil {
 			return
 		}
+		wasVisible := common.Realtime.IsForeground(userID)
 		rtConn.SetAppState(st.Foreground, strings.ToLower(strings.TrimSpace(st.ActiveChatID)))
+		if visible := common.Realtime.IsForeground(userID); visible != wasVisible {
+			notifyPresence(userID, visible)
+		}
 	case "typing":
 		var t wsTypingIn
 		if err := json.Unmarshal(in.Data, &t); err != nil || common.Chats == nil {
@@ -167,4 +172,21 @@ func handleWSInbound(ctx context.Context, userID stdid.UUID, rtConn *realtime.Co
 		}
 		_ = common.Chats.Typing(ctx, userID, chatID, t.IsTyping)
 	}
+}
+
+// notifyPresence records last-active and tells the user's friends they came
+// online (app on screen) or went offline, off the request path.
+func notifyPresence(userID stdid.UUID, online bool) {
+	if common.Chats == nil {
+		return
+	}
+	if online {
+		background.Submit("ws.presence_online", func(ctx context.Context) {
+			common.Chats.OnRealtimeConnect(ctx, userID)
+		})
+		return
+	}
+	background.Submit("ws.presence_offline", func(ctx context.Context) {
+		common.Chats.OnRealtimeDisconnect(ctx, userID)
+	})
 }

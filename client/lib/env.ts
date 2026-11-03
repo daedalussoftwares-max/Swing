@@ -41,3 +41,11 @@ function envTruthy(value: string | undefined): boolean {
 export const DEBUG_ERRORS_ENABLED =
   envTruthy(process.env.SWING_DEBUG_ERRORS) ||
   envTruthy(process.env.EXPO_PUBLIC_SWING_DEBUG_ERRORS);
+
+/** Central logger settings (see lib/logger). */
+export const LOG_LEVEL = firstNonEmpty(process.env.SWING_LOG_LEVEL, process.env.LOG_LEVEL);
+export const LOG_JSON_FORMAT = firstNonEmpty(
+  process.env.SWING_LOG_JSON_FORMAT,
+  process.env.LOG_JSON_FORMAT,
+);
+export const LOG_MASK = firstNonEmpty(process.env.SWING_LOG_MASK, process.env.LOG_MASK);

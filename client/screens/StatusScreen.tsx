@@ -158,9 +158,9 @@ export default function StatusScreen() {
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images', 'videos'],
+        // Images only — videos aren't a supported asset type.
+        mediaTypes: ['images'],
         quality: 0.85,
-        videoMaxDuration: 30,
         allowsEditing: false,
       });
       if (result.canceled || !result.assets?.[0]) return;

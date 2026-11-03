@@ -37,6 +37,9 @@ type Service struct {
 
 	jobs          chan job
 	blocksEnabled atomic.Bool
+	// dbUnreachable is set while sweeps fail with network errors, so an
+	// outage is logged once (and its recovery once), not every 30s.
+	dbUnreachable atomic.Bool
 	started       atomic.Bool
 	runCtx        context.Context
 	cancel        context.CancelFunc
@@ -70,13 +73,16 @@ func (s *Service) TouchLastActive(ctx context.Context, accountID stdid.UUID) err
 type SendResult struct {
 	Plane           Plane
 	PlanesRemaining int
+	// PlanesRefillInSec is set when this send emptied the balance: seconds
+	// (server clock) until the next refill.
+	PlanesRefillInSec *int
 }
 
 // Send validates, spends one plane and stores the plane in a single statement,
 // then hands matching to the async dispatcher. It never waits for matching.
 func (s *Service) Send(ctx context.Context, senderID stdid.UUID, in SendInput) (SendResult, error) {
 	message := strings.TrimSpace(in.Message)
-	if message == "" || utf8.RuneCountInString(message) > MaxMessageLen {
+	if n := utf8.RuneCountInString(message); n < MinMessageLen || n > MaxMessageLen {
 		return SendResult{}, ErrInvalidInput
 	}
 	filters, err := normalizeFilters(in.Filters)
@@ -94,20 +100,22 @@ func (s *Service) Send(ctx context.Context, senderID stdid.UUID, in SendInput) (
 	now := time.Now().UTC()
 	expires := now.Add(PlaneLifetime)
 
-	// One round trip, atomic: spend (creating the stats row with the initial
-	// balance if missing, and bumping last_active_at) and insert the plane only
-	// if the spend succeeded.
+	// One round trip, atomic: apply pending refills and spend (creating the
+	// stats row with the initial balance if missing, and bumping
+	// last_active_at), then insert the plane only if the spend succeeded.
 	var remaining int
+	var refillIn sql.NullInt64
 	err = s.db.QueryRowContext(ctx, `
 		WITH spend AS (
 			INSERT INTO profile_stats (account_id, last_active_at, updated_at, planes_remaining)
 			VALUES ($1::uuid, NOW(), NOW(), $7::int - 1)
 			ON CONFLICT (account_id) DO UPDATE
-			SET planes_remaining = profile_stats.planes_remaining - 1,
+			SET planes_remaining = `+spendBalanceSQL+` - 1,
+			    planes_empty_at = `+spendEmptyAtSQL+`,
 			    last_active_at = NOW(),
 			    updated_at = NOW()
-			WHERE profile_stats.planes_remaining > 0
-			RETURNING planes_remaining
+			WHERE `+spendBalanceSQL+` > 0
+			RETURNING planes_remaining, `+spendRefillInSQL+` AS refill_in
 		), ins AS (
 			INSERT INTO planes (
 				id, sender_account_id, message, status, filters, recipient_is_dummy,
@@ -118,8 +126,8 @@ func (s *Service) Send(ctx context.Context, senderID stdid.UUID, in SendInput) (
 			FROM spend
 			RETURNING id
 		)
-		SELECT spend.planes_remaining FROM spend JOIN ins ON TRUE
-	`, senderID, planeID, message, string(filtersJSON), expires, now, InitialPlaneBalance).Scan(&remaining)
+		SELECT spend.planes_remaining, spend.refill_in FROM spend JOIN ins ON TRUE
+	`, senderID, planeID, message, string(filtersJSON), expires, now, InitialPlaneBalance).Scan(&remaining, &refillIn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SendResult{}, ErrInsufficientPlanes
 	}
@@ -128,7 +136,7 @@ func (s *Service) Send(ctx context.Context, senderID stdid.UUID, in SendInput) (
 	}
 
 	s.enqueue(job{kind: jobDispatch, planeID: planeID})
-	logx.Info("plane accepted for dispatch",
+	logx.InfoCtx(ctx, "plane accepted for dispatch",
 		"plane_id", planeID.String(),
 		"sender_id", senderID.String(),
 		"filters_default", filtersAreDefault(filters),
@@ -144,8 +152,17 @@ func (s *Service) Send(ctx context.Context, senderID stdid.UUID, in SendInput) (
 			SentAt:    now,
 			ExpiresAt: expires,
 		},
-		PlanesRemaining: remaining,
+		PlanesRemaining:   remaining,
+		PlanesRefillInSec: nullIntPtr(refillIn),
 	}, nil
+}
+
+func nullIntPtr(v sql.NullInt64) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int64)
+	return &n
 }
 
 func (s *Service) ListInbox(ctx context.Context, accountID stdid.UUID) ([]Plane, error) {
@@ -176,7 +193,7 @@ func (s *Service) ListInbox(ctx context.Context, accountID stdid.UUID) ([]Plane,
 	if err != nil {
 		return nil, err
 	}
-	logx.Info("planes inbox listed",
+	logx.InfoCtx(ctx, "planes inbox listed",
 		"recipient_id", accountID.String(),
 		"count", len(planes),
 	)
@@ -292,6 +309,12 @@ func (s *Service) ListOutbox(ctx context.Context, accountID stdid.UUID) ([]Plane
 	return out, rows.Err()
 }
 
+var (
+	spendBalanceSQL  = RefilledBalanceSQL("profile_stats.planes_remaining", "profile_stats.planes_empty_at")
+	spendEmptyAtSQL  = SpendEmptyAtSQL("profile_stats.planes_remaining", "profile_stats.planes_empty_at")
+	spendRefillInSQL = RefillInSecondsSQL("profile_stats.planes_empty_at")
+)
+
 func (s *Service) Accept(ctx context.Context, accountID, planeID stdid.UUID) (Plane, error) {
 	if err := s.TouchLastActive(ctx, accountID); err != nil {
 		return Plane{}, err
@@ -356,6 +379,13 @@ func (s *Service) respond(
 		`, planeID); err != nil {
 			return Plane{}, err
 		}
+		// Nobody caught it in time: the sender gets the plane back.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE profile_stats SET planes_remaining = planes_remaining + 1, updated_at = NOW()
+			WHERE account_id = $1
+		`, senderID); err != nil {
+			return Plane{}, err
+		}
 		hops, rejections, err := planeCounts(ctx, tx, planeID)
 		if err != nil {
 			return Plane{}, err
@@ -379,7 +409,7 @@ func (s *Service) respond(
 	}
 
 	if action == DeliveryAccepted {
-		chatUUID, err := finalizeRealAcceptTx(ctx, tx, planeID, senderID, accountID, now)
+		chatUUID, err := finalizeAcceptTx(ctx, tx, planeID, senderID, accountID, false, now)
 		if err != nil {
 			return Plane{}, err
 		}
@@ -397,7 +427,7 @@ func (s *Service) respond(
 				ctx, senderID, accountID,
 				coalesceName(accepter.Name, accepter.Username), planeID.String(), chatID, message, sentAt,
 			); err != nil {
-				logx.Warn("plane accepted event failed", "plane_id", planeID.String(), "err", err)
+				logx.WarnCtx(ctx, "plane accepted event failed", "plane_id", planeID.String(), "err", err)
 			}
 		}
 		s.notifyOutbox(senderID, OutboxEvent{

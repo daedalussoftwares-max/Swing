@@ -40,6 +40,6 @@ func startWeb() {
 
 func main() {
 	config.Init()
-	logx.Init(config.IsDev())
+	logx.Init()
 	startWeb()
 }

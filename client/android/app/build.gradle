@@ -69,9 +69,9 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace 'com.rahulsaw.swing'
+    namespace 'com.daedalus.swing'
     defaultConfig {
-        applicationId 'com.rahulsaw.swing'
+        applicationId 'com.daedalus.swing'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
@@ -86,15 +86,30 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Release "upload key". Values come from ~/.gradle/gradle.properties
+        // (outside the repo, never committed) — see docs/RELEASE-SIGNING.md.
+        if (findProperty('SWING_UPLOAD_STORE_FILE')) {
+            release {
+                storeFile file(findProperty('SWING_UPLOAD_STORE_FILE'))
+                storePassword findProperty('SWING_UPLOAD_STORE_PASSWORD')
+                keyAlias findProperty('SWING_UPLOAD_KEY_ALIAS')
+                keyPassword findProperty('SWING_UPLOAD_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            if (signingConfigs.findByName('release')) {
+                signingConfig signingConfigs.release
+            } else {
+                // No upload key on this machine: still builds, but the result
+                // can't go to the Play Store. See docs/RELEASE-SIGNING.md.
+                logger.warn('Swing: SWING_UPLOAD_STORE_FILE not set — release build is signed with the DEBUG key.')
+                signingConfig signingConfigs.debug
+            }
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds

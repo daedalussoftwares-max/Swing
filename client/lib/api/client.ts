@@ -3,9 +3,12 @@
  */
 
 import { logFailure } from '@/lib/debug-logger';
+import { getLogger } from '@/lib/logger';
 import { API_URL } from '@/lib/env';
 import { newRequestId } from '@/lib/request-id';
 import { codeFromHttpStatus, messageForApiCode } from '@/lib/api/user-messages';
+
+const apiLog = getLogger('api');
 
 export class ApiError extends Error {
   readonly code: string;
@@ -43,10 +46,11 @@ export async function apiFetch<T>(
   const requestId = newRequestId();
   headers.set('X-Request-Id', requestId);
 
+  const startedAt = Date.now();
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, { ...init, headers });
-  } catch (e) {
+  } catch {
     const err = new ApiError(
       'NETWORK',
       `Cannot reach the server at ${API_URL}. Check Wi‑Fi and that the API is running on your Mac.`,
@@ -66,6 +70,12 @@ export async function apiFetch<T>(
   }
 
   const responseRequestId = res.headers.get('X-Request-Id') ?? requestId;
+  if (res.ok) {
+    apiLog.child({ request_id: responseRequestId }).debug(
+      `${init.method ?? 'GET'} ${path} → ${res.status}`,
+      { duration_ms: Date.now() - startedAt },
+    );
+  }
 
   if (res.status === 204) {
     return undefined as T;

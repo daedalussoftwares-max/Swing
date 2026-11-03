@@ -26,6 +26,10 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(8)
 	db.SetConnMaxLifetime(30 * time.Minute)
+	// Serverless Postgres (Neon) suspends after ~5 min idle and drops every
+	// open connection. Retire idle connections well before that so a
+	// request never lands on a dead one ("connection reset by peer").
+	db.SetConnMaxIdleTime(1 * time.Minute)
 
 	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

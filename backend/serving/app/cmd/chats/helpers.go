@@ -128,9 +128,9 @@ func messagePreview(msg Message) string {
 	}
 	if msg.ViewOnce {
 		if msg.Type == TypeAudio {
-			return "🎤 Voice message · Listen once"
+			return "Voice message · Listen once"
 		}
-		return "📷 Photo · View once"
+		return "Photo · View once"
 	}
 	switch msg.Type {
 	case TypeImage:
@@ -145,11 +145,11 @@ func messagePreview(msg Message) string {
 		return "Sticker"
 	default:
 		if msg.Body != nil {
-			b := strings.TrimSpace(*msg.Body)
+			b := []rune(strings.TrimSpace(*msg.Body))
 			if len(b) > 80 {
-				return b[:80] + "…"
+				return string(b[:80]) + "…"
 			}
-			return b
+			return string(b)
 		}
 		return "Message"
 	}
@@ -159,7 +159,9 @@ func validateMediaType(t string, media *MediaMeta) error {
 	switch t {
 	case TypeText:
 		return nil
-	case TypeImage, TypeVideo, TypeAudio, TypeDocument, TypeSticker:
+	// Product decision: chat assets are images only (plus voice notes).
+	// Video / documents / stickers are rejected until they're supported.
+	case TypeImage, TypeAudio:
 		if media == nil || strings.TrimSpace(media.R2Key) == "" {
 			return ErrInvalidInput
 		}

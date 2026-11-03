@@ -1,6 +1,6 @@
 # Google Sign-In setup
 
-Native builds only (`com.rahulsaw.swing` via Xcode / Android Studio). Expo Go is not supported.
+Native builds only (`com.daedalus.swing` via Xcode / Android Studio). Expo Go is not supported.
 
 ---
 
@@ -20,10 +20,10 @@ Native builds only (`com.rahulsaw.swing` via Xcode / Android Studio). Expo Go is
 | Client | Type | Bundle / package | Env var |
 |--------|------|------------------|---------|
 | Web | Web application | — | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` + backend |
-| iOS | iOS | **`com.rahulsaw.swing`** | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` |
-| Android | Android | **`com.rahulsaw.swing`** + debug SHA-1 | `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` |
+| iOS | iOS | **`com.daedalus.swing`** | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` |
+| Android | Android | **`com.daedalus.swing`** + debug SHA-1 | `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` |
 
-Create the **iOS** client with bundle **`com.rahulsaw.swing`** (not `host.exp.Exponent`).
+Create the **iOS** client with bundle **`com.daedalus.swing`** (not `host.exp.Exponent`).
 
 ---
 
@@ -46,7 +46,7 @@ auth:
   google_client_id: "<Web client ID>"
   google_client_ids:
     - "<Web client ID>"
-    - "<iOS client ID (com.rahulsaw.swing)>"
+    - "<iOS client ID (com.daedalus.swing)>"
     - "<Android client ID>"
 ```
 
@@ -76,5 +76,5 @@ cd client && pnpm start -- --clear
 |-----------|-----------|---------------------------|
 | Not configured | Google sign-in is not available… | Missing EXPO_PUBLIC_GOOGLE_* in .env |
 | Access blocked | Google sign-in was blocked… | add Test users in OAuth consent screen |
-| Wrong bundle | Could not sign in with Google… | use iOS client for com.rahulsaw.swing |
+| Wrong bundle | Could not sign in with Google… | use iOS client for com.daedalus.swing |
 | Other failure | Could not sign in with Google… | raw OAuth detail |

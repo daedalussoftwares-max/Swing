@@ -5,8 +5,8 @@ neeche wali files add nahi hoti, push **automatically disabled** rehta hai (app 
 
 | Kya | Value |
 |-----|-------|
-| Android package name | `com.rahulsaw.swing` (from `client/android/app/build.gradle`) |
-| iOS bundle id | `com.rahulsaw.swing` (from `client/ios/swing.xcodeproj`) |
+| Android package name | `com.daedalus.swing` (from `client/android/app/build.gradle`) |
+| iOS bundle id | `com.daedalus.swing` (from `client/ios/swing.xcodeproj`) |
 | Android notification channel | `messages` ("Messages", high importance, app start pe create hota hai) |
 | Server config key | `push.fcm_service_account_file` (env: `FCM_SERVICE_ACCOUNT_FILE`) |
 
@@ -26,7 +26,7 @@ Saari secret files already `.gitignore` me hain (`google-services.json`, `Google
 ## 2. Android app add karo
 
 1. Project settings → **Your apps** → Android icon.
-2. Package name: **`com.rahulsaw.swing`** (exact). Nickname optional. SHA-1 abhi zaroori nahi.
+2. Package name: **`com.daedalus.swing`** (exact). Nickname optional. SHA-1 abhi zaroori nahi.
 3. **google-services.json** download karo aur yahan rakho:
    ```
    client/android/app/google-services.json
@@ -37,7 +37,7 @@ Saari secret files already `.gitignore` me hain (`google-services.json`, `Google
 ## 3. iOS app add karo
 
 1. Project settings → **Add app** → iOS.
-2. Bundle ID: **`com.rahulsaw.swing`**.
+2. Bundle ID: **`com.daedalus.swing`**.
 3. **GoogleService-Info.plist** download karo → `client/ios/swing/GoogleService-Info.plist` me copy karo.
 4. **Xcode target me add karna zaroori hai** (sirf folder me copy karna kaafi nahi):
    - `open client/ios/swing.xcworkspace`
@@ -60,7 +60,7 @@ Saari secret files already `.gitignore` me hain (`google-services.json`, `Google
    capability already hai (`swing/swing.entitlements` me `aps-environment`) aur **Background Modes → Remote notifications**
    `Info.plist` me add hai. Agar Xcode capability missing dikhaye to "+ Capability" se dono add kar do
    (same files update honge).
-   - Note: Apple Developer portal pe App ID `com.rahulsaw.swing` pe *Push Notifications* enabled hona chahiye
+   - Note: Apple Developer portal pe App ID `com.daedalus.swing` pe *Push Notifications* enabled hona chahiye
      (Xcode automatic signing ye khud kar deta hai).
 
 ## 5. Backend: service account key
@@ -118,7 +118,7 @@ pnpm android        # ya pnpm android:device
 
 - **iOS Simulator**: Xcode 14+ / Apple-silicon simulators pe remote push kaam karta hai, lekin real device pe test
   karna zyada reliable hai. Simulator pe manual test: Xcode → Device → *Simulate push* ya
-  `xcrun simctl push booted com.rahulsaw.swing payload.apns`.
+  `xcrun simctl push booted com.daedalus.swing payload.apns`.
 - Token nahi mil raha (iOS) → APNs key upload hui? Signing team set hai? `aps-environment` entitlement present?
 - Server log `push: fcm send rejected http_status=403` → service account galat project ka hai ya FCM API disabled.
 - `push: removed invalid device token` normal hai — uninstall/reinstall ke baad purane tokens FCM khud invalid bata deta hai.

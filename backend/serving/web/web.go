@@ -2,8 +2,9 @@ package web
 
 import (
 	"context"
-	"log"
 	"net/http"
+	"os"
+	"serving/app/pkg/logx"
 
 	"serving/config"
 	"serving/web/routes"
@@ -24,9 +25,10 @@ func Start() {
 	}
 
 	go func() {
-		log.Printf("serving listening on http://localhost%s", config.GetPort())
+		logx.Info("serving listening", "addr", "http://localhost"+config.GetPort())
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("server: %v", err)
+			logx.Error("server stopped", err)
+			os.Exit(1)
 		}
 	}()
 }
@@ -41,6 +43,6 @@ func ShutDown() {
 	ctx, cancel := context.WithTimeout(context.Background(), config.GetServerWriteTimeout())
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Printf("http shutdown: %v", err)
+		logx.Error("http shutdown", err)
 	}
 }

@@ -2,11 +2,11 @@
  * Send screen — "sticky note, swipe up":
  *
  *   ┌───────────────────────────────┐
- *   │ [⚙]                     ✈ 4   │  filters button + balance
+ *   │ Send                 [⚙]  ✈ 4 │  large title, filters + balance
  *   │      To  Anyone · anywhere ⌄  │
  *   │    ┌─────────────────────┐    │
- *   │    │ Tell me one thing…  │    │  off-white paper note, slightly
- *   │    │              42/200 │    │  tilted, editable
+ *   │    │ Tell me one thing…  │    │  white paper note (soft shadow in
+ *   │    │ Clear        42/500 │    │  light, hairline in dark), editable
  *   │    └─────────────────────┘    │
  *   │              ⌃                │
  *   │       Swipe up to send        │
@@ -22,14 +22,13 @@
 
 import * as Haptics from '@/lib/native/haptics';
 import { Ionicons } from '@/lib/native/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useRouter } from '@/lib/router';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
+  AppState,
   Keyboard,
   Modal,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -53,6 +52,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
@@ -77,7 +77,7 @@ import {
 import { FlyingDots } from '@/components/plane-status';
 import { TabNavHeader } from '@/components/tab-nav-header';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { syncLocationIfNeeded } from '@/lib/location';
@@ -86,10 +86,15 @@ import type { LiveSentPlane } from '@/lib/planes-mapper';
 import { type LaunchResult, useSentPlanes } from '@/lib/sent-planes-context';
 import { countryFlag, withFlag } from '@/lib/countries';
 
-const MAX_LENGTH = 200;
+const MAX_LENGTH = 500;
+/** Shortest note worth sending (server enforces the same). */
+const MIN_LENGTH = 8;
+/** Past this length the text shrinks so a full note still fits the paper. */
+const LONG_NOTE = 220;
 /** Drag the note up this far (or flick) to send. */
 const SWIPE_SEND_PX = 120;
-const SWIPE_SEND_VELOCITY = 1.1;
+/** Upward flick speed (px/s) that sends even below the distance threshold. */
+const SWIPE_SEND_VELOCITY = 1100;
 /** How high the folded plane hovers while Cancel is offered. */
 const HOVER_LIFT = 40;
 const FOLD_MS = 520;
@@ -105,10 +110,25 @@ type SentInfo = {
   id: string;
 };
 
-/** Off-white "paper" that reads as a sheet on top of the page background. */
+/**
+ * White "paper" that reads as a sheet on top of the page background:
+ * lifted by a very soft layered shadow in light mode, outlined by a
+ * hairline in dark mode (where shadows don't read).
+ */
 const PAPER = {
-  light: { bg: '#FBF8F1', border: '#ECE6D8', fold: '#EFE8D7', shadow: '#7A6A45' },
-  dark: { bg: '#1C1B19', border: '#2E2C28', fold: '#2A2824', shadow: '#000000' },
+  light: {
+    bg: '#FFFFFF',
+    border: 'rgba(0,0,0,0.06)',
+    fold: '#F2F2F7',
+    shadow:
+      '0px 1px 2px rgba(0,0,0,0.06), 0px 6px 16px rgba(0,0,0,0.06), 0px 18px 40px rgba(0,0,0,0.07)',
+  },
+  dark: {
+    bg: '#1C1C1E',
+    border: '#38383A',
+    fold: '#2C2C2E',
+    shadow: undefined,
+  },
 } as const;
 
 type Palette = (typeof Colors)['light'];
@@ -118,7 +138,9 @@ type ToastState = {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   body: string;
-  tone: 'danger' | 'warning';
+  tone: 'danger' | 'warning' | 'success';
+  /** Tap action (instead of just dismissing). */
+  onPress?: () => void;
 };
 
 function toastForFailure(
@@ -131,7 +153,7 @@ function toastForFailure(
         id,
         icon: 'paper-plane-outline',
         title: "You're out of planes",
-        body: 'Your letter is still here. Grab more planes and send it again.',
+        body: 'Your note is still here. New planes arrive every 24 hours.',
         tone: 'warning',
       };
     case 'NETWORK':
@@ -168,7 +190,7 @@ export default function SendScreen() {
   const paper = PAPER[scheme];
   const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
-  const { count, refresh: refreshBalance } = usePlaneBalance();
+  const { count, nextRefillAt, refresh: refreshBalance } = usePlaneBalance();
   const { launch, sentPlanes, refresh: refreshSent } = useSentPlanes();
 
   useRefreshOnFocus(() => {
@@ -333,9 +355,18 @@ export default function SendScreen() {
 
   /** Swipe released past the threshold: fold the paper into a plane. */
   const onSwipeSend = useCallback(() => {
-    if (!message.trim()) {
+    const length = [...message.trim()].length;
+    if (length < MIN_LENGTH) {
       springBack();
       shake();
+      if (length > 0) {
+        showToast({
+          icon: 'create-outline',
+          title: 'Write a little more',
+          body: `A plane needs at least ${MIN_LENGTH} characters.`,
+          tone: 'warning',
+        });
+      }
       return;
     }
     if (count <= 0) {
@@ -343,7 +374,7 @@ export default function SendScreen() {
       showToast({
         icon: 'paper-plane-outline',
         title: "You're out of planes",
-        body: 'Grab more planes to keep launching.',
+        body: refillLabel(nextRefillAt),
         tone: 'warning',
       });
       return;
@@ -360,7 +391,7 @@ export default function SendScreen() {
     later(() => void Haptics.selectionAsync(), FOLD_MS - 120);
     // Short window to change your mind, then it takes off on its own.
     later(takeOff, FOLD_MS + UNDO_MS);
-  }, [message, count, springBack, shake, showToast, dragY, fold, planeIn, later, takeOff]);
+  }, [message, count, nextRefillAt, springBack, shake, showToast, dragY, fold, planeIn, later, takeOff]);
 
   /** Cancel during the hover: unfold back into the note, nothing is sent. */
   const cancelLaunch = useCallback(() => {
@@ -372,40 +403,46 @@ export default function SendScreen() {
     setPhase('idle');
   }, [clearTimers, planeIn, fold, dragY]);
 
-  // Swipe-up gesture on the note (PanResponder: vertical, upward only).
-  const handlersRef = useRef({ onSwipeSend, springBack });
-  useEffect(() => {
-    handlersRef.current = { onSwipeSend, springBack };
-  }, [onSwipeSend, springBack]);
-  const phaseRef = useRef<Phase>('idle');
-  useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
-
-  // Capture phase: claim a clearly-upward drag before the TextInput inside
-  // the note can keep it; taps still reach the TextInput for typing.
-  const isSwipeUp = (g: { dx: number; dy: number }) =>
-    phaseRef.current === 'idle' && g.dy < -10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5;
-  const [notePan] = useState(() =>
-    PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_e, g) => isSwipeUp(g),
-      onMoveShouldSetPanResponder: (_e, g) => isSwipeUp(g),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_e, g) => {
-        // Rubber-band: follows the finger, resists the further it goes.
-        const up = Math.min(0, g.dy);
-        dragY.value = up > -SWIPE_SEND_PX ? up : -SWIPE_SEND_PX + (up + SWIPE_SEND_PX) * 0.35;
-      },
-      onPanResponderRelease: (_e, g) => {
-        if (g.dy < -SWIPE_SEND_PX || g.vy < -SWIPE_SEND_VELOCITY) {
-          handlersRef.current.onSwipeSend();
-        } else {
-          handlersRef.current.springBack();
-        }
-      },
-      onPanResponderTerminate: () => handlersRef.current.springBack(),
-    }),
+  // While a swipe-up is in progress, tab paging is paused so the pager can
+  // never steal the rest of the gesture.
+  const navigation = useNavigation();
+  const lockTabSwipe = useCallback(
+    (locked: boolean) => navigation.setOptions({ swipeEnabled: !locked }),
+    [navigation],
   );
+
+  // Swipe-up gesture (gesture-handler, runs on the UI thread). It activates
+  // after 10px upward — before the tab pager's horizontal slop — and fails
+  // on a mostly sideways or downward drag so normal tab swipes still work.
+  // Once active, gesture-handler cancels the pager's touch natively.
+  const swipeActive = useSharedValue(false);
+  const swipeUp = Gesture.Pan()
+    // No planes → sending is greyed out; the note can still be written.
+    .enabled(phase === 'idle' && count > 0)
+    .activeOffsetY(-10)
+    .failOffsetY(12)
+    .failOffsetX([-28, 28])
+    .onStart(() => {
+      swipeActive.value = true;
+      runOnJS(lockTabSwipe)(true);
+    })
+    .onUpdate((e) => {
+      // Rubber-band: follows the finger, resists the further it goes.
+      const up = Math.min(0, e.translationY);
+      dragY.value = up > -SWIPE_SEND_PX ? up : -SWIPE_SEND_PX + (up + SWIPE_SEND_PX) * 0.35;
+    })
+    .onEnd((e) => {
+      if (e.translationY < -SWIPE_SEND_PX || e.velocityY < -SWIPE_SEND_VELOCITY) {
+        runOnJS(onSwipeSend)();
+      } else {
+        dragY.value = withSpring(0, { damping: 14, stiffness: 180 });
+      }
+    })
+    .onFinalize(() => {
+      if (!swipeActive.value) return;
+      swipeActive.value = false;
+      runOnJS(lockTabSwipe)(false);
+    });
 
   // Keyboard: Android edge-to-edge doesn't resize the window, so lift the
   // content by however much of the keyboard overlaps this screen.
@@ -423,14 +460,6 @@ export default function SendScreen() {
   const keyboardStyle = useAnimatedStyle(() => ({
     paddingBottom: Math.max(0, keyboard.height.value - bodyBottomGap.value),
   }));
-
-  // While a finger is on the note, tab swiping is paused so an upward
-  // swipe can't be mistaken for a tab change.
-  const navigation = useNavigation();
-  const lockTabSwipe = useCallback(
-    (locked: boolean) => navigation.setOptions({ swipeEnabled: !locked }),
-    [navigation],
-  );
 
   const launchDistance = windowHeight;
   const noteStyle = useAnimatedStyle(() => ({
@@ -464,12 +493,6 @@ export default function SendScreen() {
     height: 20 + lift.value * 220,
   }));
 
-  const handleGetPlanes = useCallback(() => {
-    Alert.alert(
-      'Coming soon',
-      'Rewarded ads to earn more planes will be available in a future update.',
-    );
-  }, []);
 
   const sentPlane = sent ? sentPlanes.find((p) => p.id === sent.id) : undefined;
   const openAllPlanes = useCallback(() => {
@@ -477,16 +500,45 @@ export default function SendScreen() {
     router.push('/planes');
   }, [router]);
   const closeSent = useCallback(() => setSent(null), []);
+
+  // The confirmation is only for the "in flight" moment: once the plane is
+  // caught (or runs out of time) close it and say what happened instead.
+  const sentStatus = sentPlane?.status;
+  useEffect(() => {
+    if (!sent || !sentPlane) return;
+    if (sentStatus === 'accepted') {
+      setSent(null);
+      const chatId = sentPlane.chatId;
+      showToast({
+        icon: 'paper-plane',
+        title: `${sentPlane.recipient?.name ?? 'Someone'} caught your plane`,
+        body: chatId ? 'Tap to say hi.' : 'Your chat is ready.',
+        tone: 'success',
+        onPress: chatId ? () => router.push(`/chat/${chatId}`) : undefined,
+      });
+    } else if (sentStatus === 'expired' || sentStatus === 'rejected') {
+      setSent(null);
+    }
+  }, [sent, sentPlane, sentStatus, showToast, router]);
+
+  // Leaving the Send tab closes it too (a Modal would float over other tabs).
+  useFocusEffect(
+    useCallback(() => () => setSent(null), []),
+  );
   const clearNote = useCallback(() => {
     void Haptics.selectionAsync();
     setMessage('');
   }, []);
   const filtersActive = !isDefaultFilters(filters);
   const outOfPlanes = count <= 0;
+  // iOS grouped sheet: grey page with white cells (light), dark page with
+  // elevated grey cells (dark).
+  const groupedBg = scheme === 'dark' ? c.surface : c.surfaceAlt;
+  const cellBg = scheme === 'dark' ? c.surfaceAlt : c.surface;
 
   return (
     <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: c.background }]}>
-      <TabNavHeader route="/send">
+      <TabNavHeader route="/send" title="Send">
         <IconButton
           icon="options-outline"
           label="Who can catch it"
@@ -506,7 +558,10 @@ export default function SendScreen() {
         <Pressable
           onPress={openFilters}
           hitSlop={8}
-          style={({ pressed }) => [styles.toChip, { opacity: pressed ? 0.6 : 1 }]}
+          style={({ pressed }) => [
+            styles.toChip,
+            { backgroundColor: c.surfaceAlt, opacity: pressed ? PRESSED_OPACITY : 1 },
+          ]}
           accessibilityRole="button"
           accessibilityLabel="Change who can catch this plane"
         >
@@ -514,26 +569,24 @@ export default function SendScreen() {
           <ThemedText style={[styles.toValue, { color: c.text }]} numberOfLines={1}>
             {summarizeFilters(filters)}
           </ThemedText>
-          <Ionicons name="chevron-down" size={14} color={c.textSubtle} />
+          <Ionicons name="chevron-down" size={13} color={c.textMuted} />
         </Pressable>
 
+        {/* The whole note + hint area takes the swipe, not just the paper. */}
+        <GestureDetector gesture={swipeUp}>
+        <View style={styles.flex}>
         <View style={styles.stage}>
           {/* Rocket trail under the plane while it climbs. */}
           <Animated.View style={[styles.trail, { backgroundColor: c.tint }, trailStyle]} />
-          <Animated.View
-            style={[styles.noteWrap, noteStyle]}
-            onTouchStart={() => lockTabSwipe(true)}
-            onTouchEnd={() => lockTabSwipe(false)}
-            onTouchCancel={() => lockTabSwipe(false)}
-            {...notePan.panHandlers}
-          >
+          <Animated.View style={[styles.noteWrap, noteStyle]}>
             <Animated.View
               style={[
-                styles.note,
-                { backgroundColor: paper.bg, borderColor: paper.border, shadowColor: paper.shadow },
+                styles.noteShadow,
+                paper.shadow ? { backgroundColor: paper.bg, boxShadow: paper.shadow } : { backgroundColor: paper.bg },
                 paperStyle,
               ]}
             >
+            <View style={[styles.note, { backgroundColor: paper.bg, borderColor: paper.border }]}>
               <TextInput
                 value={message}
                 onChangeText={setMessage}
@@ -544,18 +597,27 @@ export default function SendScreen() {
                 scrollEnabled={false}
                 maxLength={MAX_LENGTH}
                 textAlignVertical="top"
-                style={[styles.noteInput, { color: c.text }]}
+                style={[
+                  styles.noteInput,
+                  message.length > LONG_NOTE ? styles.noteInputLong : null,
+                  { color: c.text },
+                ]}
                 accessibilityLabel="Your note"
               />
               <View style={styles.noteFooter}>
                 {message.length > 0 && phase === 'idle' ? (
-                  <Pressable onPress={clearNote} hitSlop={10} accessibilityRole="button">
-                    <ThemedText style={[styles.clear, { color: c.textMuted }]}>Clear</ThemedText>
+                  <Pressable
+                    onPress={clearNote}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    style={({ pressed }) => ({ opacity: pressed ? PRESSED_OPACITY : 1 })}
+                  >
+                    <ThemedText style={[styles.clear, { color: c.tint }]}>Clear</ThemedText>
                   </Pressable>
                 ) : (
                   <View />
                 )}
-                <ThemedText style={[styles.counter, { color: c.textSubtle }]}>
+                <ThemedText style={[styles.counter, { color: c.textMuted }]}>
                   {message.length}/{MAX_LENGTH}
                 </ThemedText>
               </View>
@@ -568,6 +630,7 @@ export default function SendScreen() {
                 pointerEvents="none"
                 style={[styles.cornerRight, { borderTopColor: paper.fold }, cornerStyle]}
               />
+            </View>
             </Animated.View>
             <Animated.View pointerEvents="none" style={[styles.foldedPlane, planeStyle]}>
               <Ionicons name="paper-plane" size={96} color={c.tint} />
@@ -584,12 +647,12 @@ export default function SendScreen() {
                 hitSlop={10}
                 style={({ pressed }) => [
                   styles.cancelCircle,
-                  { backgroundColor: c.surfaceAlt, borderColor: c.borderStrong, opacity: pressed ? 0.7 : 1 },
+                  { backgroundColor: c.surfaceAlt, opacity: pressed ? PRESSED_OPACITY : 1 },
                 ]}
                 accessibilityRole="button"
                 accessibilityLabel="Cancel sending"
               >
-                <Ionicons name="close" size={26} color={c.text} />
+                <Ionicons name="close" size={24} color={c.text} />
               </Pressable>
               <ThemedText style={[styles.cancelLabel, { color: c.text }]}>Cancel</ThemedText>
               <ThemedText style={[styles.launching, { color: c.textMuted }]}>
@@ -598,12 +661,18 @@ export default function SendScreen() {
             </Animated.View>
           ) : phase === 'idle' ? (
             outOfPlanes ? (
-              <OutOfPlanesCard onGetPlanes={handleGetPlanes} c={c} />
+              <NoPlanesHint
+                nextRefillAt={nextRefillAt}
+                onRefillDue={refreshBalance}
+                c={c}
+              />
             ) : (
-              <SwipeHint color={c.tint} text={c.text} onPress={onSwipeSend} />
+              <SwipeHint color={c.tint} text={c.textMuted} onPress={onSwipeSend} />
             )
           ) : null}
         </View>
+        </View>
+        </GestureDetector>
       </Pressable>
       </Animated.View>
 
@@ -617,14 +686,20 @@ export default function SendScreen() {
         c={c}
       />
 
-      <FiltersSheet visible={filtersOpen} onClose={closeFilters} c={c}>
+      <FiltersSheet
+        visible={filtersOpen}
+        onClose={closeFilters}
+        onReset={filtersActive ? resetFilters : undefined}
+        background={groupedBg}
+        c={c}
+      >
         <FiltersCard
           filters={filters}
           onGender={setGender}
           onAge={setAge}
           onDistance={setDistance}
           onOpenCountry={openCountry}
-          onReset={resetFilters}
+          cellBg={cellBg}
           c={c}
         />
       </FiltersSheet>
@@ -671,8 +746,8 @@ function SwipeHint({
       accessibilityLabel="Send the note (or swipe it up)"
     >
       <Animated.View style={[styles.hintArrows, style]}>
-        <Ionicons name="chevron-up" size={26} color={color} />
-        <Ionicons name="chevron-up" size={26} color={color} style={styles.hintArrow2} />
+        <Ionicons name="chevron-up" size={22} color={color} />
+        <Ionicons name="chevron-up" size={22} color={color} style={styles.hintArrow2} />
       </Animated.View>
       <ThemedText style={[styles.hintText, { color: text }]}>Swipe up to send</ThemedText>
     </Pressable>
@@ -700,7 +775,7 @@ function IconButton({
       accessibilityLabel={label}
       style={({ pressed }) => [
         styles.iconBtn,
-        { backgroundColor: active ? c.tintMuted : c.surfaceAlt, opacity: pressed ? 0.7 : 1 },
+        { backgroundColor: active ? c.tintMuted : c.surfaceAlt, opacity: pressed ? PRESSED_OPACITY : 1 },
       ]}
     >
       <Ionicons name={icon} size={18} color={active ? c.tint : c.text} />
@@ -719,7 +794,7 @@ const FiltersCard = memo(function FiltersCard({
   onAge,
   onDistance,
   onOpenCountry,
-  onReset,
+  cellBg,
   c,
 }: {
   filters: PlaneFilterState;
@@ -727,25 +802,17 @@ const FiltersCard = memo(function FiltersCard({
   onAge: (v: AgeOption) => void;
   onDistance: (v: DistanceOption) => void;
   onOpenCountry: () => void;
-  onReset: () => void;
+  cellBg: string;
   c: Palette;
 }) {
-  const isDefault = isDefaultFilters(filters);
   return (
-    <View style={[styles.filtersCard, { backgroundColor: c.surface, borderColor: c.border }]}>
-      <View style={styles.filtersHeader}>
-        <View style={styles.flex}>
-          <ThemedText style={styles.filtersTitle}>Who catches it?</ThemedText>
-          <ThemedText style={[styles.filtersSummary, { color: c.textMuted }]} numberOfLines={1}>
-            {summarizeFilters(filters)}
-          </ThemedText>
-        </View>
-        {!isDefault ? (
-          <Pressable onPress={onReset} hitSlop={10}>
-            <ThemedText style={[styles.reset, { color: c.tint }]}>Reset</ThemedText>
-          </Pressable>
-        ) : null}
-      </View>
+    <View style={styles.filtersCard}>
+      <ThemedText
+        style={[styles.filtersSummary, { color: c.textMuted }]}
+        numberOfLines={1}
+      >
+        {summarizeFilters(filters)}
+      </ThemedText>
 
       <FilterChipRow
         label="Gender"
@@ -772,63 +839,93 @@ const FiltersCard = memo(function FiltersCard({
 
       <View style={styles.countryBlock}>
         <View style={styles.countryLabelRow}>
-          <Ionicons name="globe-outline" size={14} color={c.textMuted} />
+          <Ionicons name="globe-outline" size={13} color={c.textMuted} />
           <ThemedText style={[styles.countryLabel, { color: c.textMuted }]}>Country</ThemedText>
         </View>
         <Pressable
           onPress={onOpenCountry}
+          accessibilityRole="button"
+          accessibilityLabel="Choose country"
           style={({ pressed }) => [
             styles.countryBtn,
-            {
-              backgroundColor: filters.country ? c.tintMuted : c.surfaceAlt,
-              borderColor: filters.country ? c.tint : c.border,
-              opacity: pressed ? 0.8 : 1,
-            },
+            { backgroundColor: pressed ? c.border : cellBg },
           ]}
         >
-          <Ionicons
-            name={filters.country ? 'flag' : 'earth'}
-            size={16}
-            color={filters.country ? c.tint : c.textMuted}
-          />
+          <ThemedText variant="body" style={styles.flex} numberOfLines={1}>
+            Country
+          </ThemedText>
           <ThemedText
-            style={[
-              styles.countryValue,
-              { color: filters.country ? c.tintPressed : c.text },
-            ]}
+            variant="body"
+            style={[styles.countryValue, { color: filters.country ? c.text : c.textMuted }]}
             numberOfLines={1}
           >
             {filters.country ? withFlag(filters.country) : 'Anywhere'}
           </ThemedText>
-          <Ionicons name="chevron-down" size={16} color={c.textSubtle} />
+          <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
         </Pressable>
       </View>
     </View>
   );
 });
 
-function OutOfPlanesCard({ onGetPlanes, c }: { onGetPlanes: () => void; c: Palette }) {
+/** "2 new planes in 5h 12m" — or a generic line when the time is unknown. */
+function refillLabel(at: Date | null, now = Date.now()): string {
+  if (!at) return 'New planes arrive every 24 hours.';
+  const ms = at.getTime() - now;
+  if (ms <= 60_000) return '2 new planes are landing now.';
+  const mins = Math.ceil(ms / 60_000);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `2 new planes in ${h > 0 ? `${h}h ` : ''}${m}m.`;
+}
+
+/**
+ * Greyed-out send affordance shown while the balance is 0, with a live
+ * countdown to the refill. Ticks every minute (and on returning to the app);
+ * once the refill time passes it asks the server for the new balance, and
+ * keeps retrying each tick until the planes show up.
+ */
+function NoPlanesHint({
+  nextRefillAt,
+  onRefillDue,
+  c,
+}: {
+  nextRefillAt: Date | null;
+  onRefillDue: () => void;
+  c: Palette;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setNow(Date.now());
+    });
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
+  }, []);
+  const due = nextRefillAt !== null && nextRefillAt.getTime() <= now;
+  useEffect(() => {
+    if (due) onRefillDue();
+  }, [due, now, onRefillDue]);
+
   return (
-    <View style={[styles.outCard, { backgroundColor: c.surfaceAlt, borderColor: c.border }]}>
-      <View style={[styles.outIcon, { backgroundColor: c.surface }]}>
-        <Ionicons name="paper-plane-outline" size={22} color={c.textSubtle} />
+    <View
+      style={styles.hint}
+      accessible
+      accessibilityRole="text"
+      accessibilityState={{ disabled: true }}
+      accessibilityLabel={`No planes left. ${refillLabel(nextRefillAt, now)}`}
+    >
+      <View style={styles.hintArrows}>
+        <Ionicons name="chevron-up" size={22} color={c.textSubtle} />
+        <Ionicons name="chevron-up" size={22} color={c.textSubtle} style={styles.hintArrow2} />
       </View>
-      <View style={styles.flex}>
-        <ThemedText style={styles.outTitle}>You&apos;re out of planes</ThemedText>
-        <ThemedText style={[styles.outSub, { color: c.textMuted }]}>
-          Your note will wait here. Watch a short ad for 5 more.
-        </ThemedText>
-      </View>
-      <Pressable
-        onPress={onGetPlanes}
-        style={({ pressed }) => [
-          styles.outBtn,
-          { backgroundColor: c.tint, opacity: pressed ? 0.85 : 1 },
-        ]}
-      >
-        <Ionicons name="play" size={14} color="#fff" />
-        <ThemedText style={styles.outBtnLabel}>Get 5</ThemedText>
-      </Pressable>
+      <ThemedText style={[styles.hintText, { color: c.textSubtle }]}>No planes left</ThemedText>
+      <ThemedText style={[styles.noPlanesSub, { color: c.textMuted }]}>
+        {refillLabel(nextRefillAt, now)}
+      </ThemedText>
     </View>
   );
 }
@@ -857,7 +954,7 @@ function SentModal({
         <Pressable style={styles.modalBackdrop} onPress={onClose} accessibilityLabel="Close" />
         <Animated.View
           entering={FadeInDown.springify().damping(16)}
-          style={[styles.modalCard, { backgroundColor: c.background }]}
+          style={[styles.modalCard, { backgroundColor: c.surface }]}
         >
           <Pressable
             onPress={onClose}
@@ -866,7 +963,7 @@ function SentModal({
             accessibilityRole="button"
             accessibilityLabel="Close"
           >
-            <Ionicons name="close" size={18} color={c.text} />
+            <Ionicons name="close" size={16} color={c.textMuted} />
           </Pressable>
 
           {recipient ? (
@@ -875,18 +972,18 @@ function SentModal({
               <ThemedText style={[styles.modalKicker, { color: c.textMuted }]}>
                 Your plane landed with
               </ThemedText>
-              <ThemedText style={styles.modalName} numberOfLines={1}>
+              <ThemedText variant="title2" style={styles.modalName} numberOfLines={1}>
                 {recipient.name}
               </ThemedText>
               <View style={styles.modalFacts}>
                 <View style={[styles.modalFact, { backgroundColor: c.surfaceAlt }]}>
-                  <Ionicons name="calendar-outline" size={14} color={c.textMuted} />
+                  <Ionicons name="calendar-outline" size={13} color={c.textMuted} />
                   <ThemedText style={[styles.modalFactText, { color: c.text }]}>
                     {recipient.age != null ? `${recipient.age} yrs` : 'Age hidden'}
                   </ThemedText>
                 </View>
                 <View style={[styles.modalFact, { backgroundColor: c.surfaceAlt }]}>
-                  <Ionicons name="location-outline" size={14} color={c.textMuted} />
+                  <Ionicons name="location-outline" size={13} color={c.textMuted} />
                   <ThemedText style={[styles.modalFactText, { color: c.text }]} numberOfLines={1}>
                     {location ?? 'Somewhere'}
                   </ThemedText>
@@ -899,7 +996,7 @@ function SentModal({
                 <Ionicons name="paper-plane" size={34} color={c.tint} />
               </View>
               <View style={styles.modalSearching}>
-                <ThemedText style={styles.modalName}>Finding someone</ThemedText>
+                <ThemedText variant="title2" style={styles.modalName}>Finding someone</ThemedText>
                 <FlyingDots color={c.tint} />
               </View>
               <ThemedText style={[styles.modalKicker, { color: c.textMuted }]}>
@@ -912,7 +1009,7 @@ function SentModal({
             onPress={onSeeAll}
             style={({ pressed }) => [
               styles.modalPrimary,
-              { backgroundColor: c.tint, opacity: pressed ? 0.85 : 1 },
+              { backgroundColor: pressed ? c.tintPressed : c.tint },
             ]}
             accessibilityRole="button"
           >
@@ -939,11 +1036,16 @@ function locationWithFlag(location: string): string {
 function FiltersSheet({
   visible,
   onClose,
+  onReset,
+  background,
   c,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
+  /** Shown as a tint "Reset" in the sheet's nav bar when filters are set. */
+  onReset?: () => void;
+  background: string;
   c: Palette;
   children: React.ReactNode;
 }) {
@@ -955,22 +1057,44 @@ function FiltersSheet({
         <View
           style={[
             styles.sheet,
-            { backgroundColor: c.background, paddingBottom: insets.bottom + Spacing.md },
+            { backgroundColor: background, paddingBottom: insets.bottom + Spacing.md },
           ]}
         >
           <View style={[styles.sheetHandle, { backgroundColor: c.borderStrong }]} />
+          <View style={styles.sheetBar}>
+            <View style={styles.sheetBarSide}>
+              {onReset ? (
+                <Pressable
+                  onPress={onReset}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  style={({ pressed }) => ({ opacity: pressed ? PRESSED_OPACITY : 1 })}
+                >
+                  <ThemedText variant="body" style={{ color: c.tint }}>
+                    Reset
+                  </ThemedText>
+                </Pressable>
+              ) : null}
+            </View>
+            <ThemedText variant="headline" style={styles.sheetTitle} numberOfLines={1}>
+              Who Catches It?
+            </ThemedText>
+            <View style={[styles.sheetBarSide, styles.sheetBarRight]}>
+              <Pressable
+                onPress={onClose}
+                hitSlop={10}
+                accessibilityRole="button"
+                style={({ pressed }) => ({ opacity: pressed ? PRESSED_OPACITY : 1 })}
+              >
+                <ThemedText variant="headline" style={{ color: c.tint }}>
+                  Done
+                </ThemedText>
+              </Pressable>
+            </View>
+          </View>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
             {children}
           </ScrollView>
-          <Pressable
-            onPress={onClose}
-            style={({ pressed }) => [
-              styles.sheetDone,
-              { backgroundColor: c.tint, opacity: pressed ? 0.85 : 1 },
-            ]}
-          >
-            <ThemedText style={styles.sheetDoneLabel}>Done</ThemedText>
-          </Pressable>
         </View>
       </View>
     </Modal>
@@ -1007,23 +1131,28 @@ function SendToast({
     transform: [{ translateY: y.value }],
   }));
 
-  const tint = toast.tone === 'warning' ? c.warning : c.danger;
+  const tint =
+    toast.tone === 'success' ? c.success : toast.tone === 'warning' ? c.warning : c.danger;
 
   return (
     <Animated.View style={[styles.toastWrap, style]}>
       <Pressable
         onPress={() => {
+          toast.onPress?.();
           y.value = withTiming(-140, { duration: 200 }, (finished) => {
             if (finished) runOnJS(onHide)(id);
           });
         }}
-        style={[styles.toast, { backgroundColor: c.surface, borderColor: tint }]}
+        style={[styles.toast, { backgroundColor: c.surface, borderColor: c.border }]}
+        accessibilityRole={toast.onPress ? 'button' : undefined}
       >
-        <View style={[styles.toastIcon, { backgroundColor: tint + '22' }]}>
-          <Ionicons name={toast.icon} size={18} color={tint} />
+        <View style={[styles.toastIcon, { backgroundColor: tint }]}>
+          <Ionicons name={toast.icon} size={17} color="#fff" />
         </View>
         <View style={styles.flex}>
-          <ThemedText style={styles.toastTitle}>{toast.title}</ThemedText>
+          <ThemedText style={styles.toastTitle} numberOfLines={2}>
+            {toast.title}
+          </ThemedText>
           <ThemedText style={[styles.toastBody, { color: c.textMuted }]}>{toast.body}</ThemedText>
         </View>
       </Pressable>
@@ -1035,11 +1164,11 @@ function SendToast({
 
 const styles = StyleSheet.create({
   actionArea: { height: 132, alignItems: 'center', justifyContent: 'center', paddingTop: Spacing.md },
-  body: { flex: 1, paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg },
-  cancelCircle: { width: 56, height: 56, borderRadius: 28, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  cancelLabel: { fontSize: 15, fontWeight: '700', marginTop: 2 },
-  cancelWrap: { alignItems: 'center', gap: 4 },
-  clear: { fontSize: 13, fontWeight: '600' },
+  body: { flex: 1, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },
+  cancelCircle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  cancelLabel: { ...Type.headline, marginTop: Spacing.xs },
+  cancelWrap: { alignItems: 'center', gap: 2 },
+  clear: { ...Type.subheadline },
   cornerLeft: {
     position: 'absolute',
     top: 0,
@@ -1060,49 +1189,38 @@ const styles = StyleSheet.create({
     borderLeftWidth: 140,
     borderLeftColor: 'transparent',
   },
-  counter: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  counter: { ...Type.footnote, fontVariant: ['tabular-nums'] },
   countryBlock: { gap: Spacing.sm },
   countryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    paddingHorizontal: 14,
+    minHeight: 44,
+    paddingHorizontal: Spacing.lg,
     paddingVertical: 11,
     borderRadius: Radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  countryLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  countryLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  countryValue: { flex: 1, fontSize: 15, fontWeight: '600' },
+  // iOS grouped-list section header.
+  countryLabel: { ...Type.footnote, textTransform: 'uppercase' },
+  countryLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: Spacing.xs },
+  countryValue: { flexShrink: 1, maxWidth: '60%' },
   filterDot: {
     position: 'absolute',
-    top: 4,
-    right: 4,
+    top: 3,
+    right: 3,
     width: 9,
     height: 9,
     borderRadius: 5,
     borderWidth: 1.5,
   },
-  filtersCard: {
-    borderRadius: Radii.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.lg,
-    gap: Spacing.lg,
-  },
-  filtersHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  filtersSummary: { fontSize: 13, marginTop: 2 },
-  filtersTitle: { fontSize: 17, fontWeight: '700' },
+  filtersCard: { gap: Spacing.xl },
+  filtersSummary: { ...Type.subheadline, textAlign: 'center', marginTop: -Spacing.sm },
   flex: { flex: 1 },
   foldedPlane: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   hint: { alignItems: 'center', gap: Spacing.xs },
-  hintArrow2: { marginTop: -14, opacity: 0.5 },
+  hintArrow2: { marginTop: -12, opacity: 0.45 },
   hintArrows: { alignItems: 'center' },
-  hintText: { fontSize: 15, fontWeight: '700' },
+  hintText: { ...Type.subheadline },
   iconBtn: {
     width: 36,
     height: 36,
@@ -1110,114 +1228,108 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  launching: { fontSize: 12 },
-  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
-  modalCard: { width: '100%', maxWidth: 360, borderRadius: Radii.xl, paddingHorizontal: Spacing.xl, paddingTop: Spacing['2xl'], paddingBottom: Spacing.xl, alignItems: 'center', gap: Spacing.sm },
-  modalClose: { position: 'absolute', top: Spacing.md, right: Spacing.md, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
-  modalFact: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: Spacing.md, paddingVertical: 8, borderRadius: Radii.pill, maxWidth: '100%' },
-  modalFactText: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  modalFacts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.sm, marginTop: Spacing.xs },
-  modalKicker: { fontSize: 13, textAlign: 'center', marginTop: Spacing.xs },
-  modalName: { fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  launching: { ...Type.footnote },
+  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
+  modalCard: {
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 22,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing['2xl'],
+    paddingBottom: Spacing.xl,
+    alignItems: 'center',
+    gap: Spacing.sm,
+    boxShadow: '0px 12px 40px rgba(0,0,0,0.18)',
+  },
+  modalClose: { position: 'absolute', top: Spacing.md, right: Spacing.md, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
+  modalFact: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: Radii.pill, maxWidth: '100%' },
+  modalFactText: { ...Type.footnote, fontWeight: '500', flexShrink: 1 },
+  modalFacts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: Spacing.xs },
+  modalKicker: { ...Type.footnote, textAlign: 'center', marginTop: Spacing.sm },
+  modalName: { textAlign: 'center' },
   modalPlane: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
-  modalPrimary: { alignSelf: 'stretch', height: 50, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.lg },
-  modalPrimaryLabel: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  modalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.lg },
+  modalPrimary: { alignSelf: 'stretch', height: 50, borderRadius: Radii.button, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.lg },
+  modalPrimaryLabel: { ...Type.headline, color: '#fff' },
+  modalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl },
   modalSearching: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: Spacing.xs },
-  note: {
+  // Carries the paper's shadow — outside the clipped `note`, since iOS
+  // clips shadows on overflow:hidden views.
+  noteShadow: {
     ...StyleSheet.absoluteFillObject,
-    borderRadius: Radii.lg,
+    borderRadius: 20,
+  },
+  note: {
+    flex: 1,
+    borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.xl,
     paddingBottom: Spacing.lg,
     overflow: 'hidden',
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
   },
   noteFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: Spacing.sm },
-  noteInput: { flex: 1, fontSize: 18, lineHeight: 28, padding: 0, margin: 0 },
+  noteInput: { flex: 1, fontSize: 18, lineHeight: 27, letterSpacing: -0.44, padding: 0, margin: 0 },
+  noteInputLong: { fontSize: 15, lineHeight: 21, letterSpacing: -0.24 },
   noteWrap: { flex: 1, maxHeight: 400, alignItems: 'center', justifyContent: 'center' },
-  outBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: Radii.pill,
-  },
-  outBtnLabel: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  outCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radii.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  outIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  outSub: { fontSize: 12, marginTop: 2, lineHeight: 16 },
-  outTitle: { fontSize: 15, fontWeight: '700' },
-  reset: { fontSize: 13, fontWeight: '700' },
+  noPlanesSub: { ...Type.footnote, textAlign: 'center' },
   root: { flex: 1 },
   sheet: {
     maxHeight: '85%',
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
+    paddingTop: 6,
   },
   sheetBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheetContent: { paddingBottom: Spacing.md },
-  sheetDone: {
-    height: 48,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetDoneLabel: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  sheetBar: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginBottom: Spacing.md },
+  sheetBarRight: { alignItems: 'flex-end' },
+  sheetBarSide: { width: 72 },
+  sheetContent: { paddingBottom: Spacing.lg },
+  // iOS sheet grabber.
   sheetHandle: {
     alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    marginBottom: Spacing.md,
+    width: 36,
+    height: 5,
+    borderRadius: 2.5,
+    marginBottom: Spacing.sm,
   },
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
+  sheetTitle: { flex: 1, textAlign: 'center' },
   stage: { flex: 1, minHeight: 140, alignItems: 'stretch', justifyContent: 'center' },
-  toChip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingTop: Spacing.xs, paddingBottom: Spacing.lg, alignSelf: 'center', maxWidth: '100%' },
-  toLabel: { fontSize: 13, fontWeight: '600' },
-  toValue: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  toChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 34,
+    paddingHorizontal: 14,
+    marginTop: Spacing.xs,
+    marginBottom: Spacing.lg,
+    borderRadius: Radii.pill,
+    alignSelf: 'center',
+    maxWidth: '100%',
+  },
+  toLabel: { ...Type.subheadline },
+  toValue: { ...Type.subheadline, fontWeight: '600', flexShrink: 1 },
   toast: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    padding: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
     borderRadius: Radii.lg,
-    borderWidth: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    boxShadow: '0px 2px 6px rgba(0,0,0,0.06), 0px 10px 30px rgba(0,0,0,0.12)',
   },
-  toastBody: { fontSize: 12, lineHeight: 16, marginTop: 2 },
+  toastBody: { ...Type.subheadline, marginTop: 1 },
   toastIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  toastTitle: { fontSize: 14, fontWeight: '700' },
+  toastTitle: { ...Type.headline },
   toastWrap: {
     position: 'absolute',
     top: Spacing.sm,

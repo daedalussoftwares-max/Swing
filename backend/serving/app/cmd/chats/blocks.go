@@ -85,7 +85,7 @@ func (s *Service) Unblock(ctx context.Context, blocker, blocked stdid.UUID) erro
 		if !s.HasBlocked(ctx, blocked, blocker) {
 			s.hub.BroadcastToUser(blocked, "presence.update", map[string]any{
 				"userId": blocker.String(),
-				"online": s.hub.IsOnline(blocker),
+				"online": s.hub.IsForeground(blocker),
 			})
 		}
 	}

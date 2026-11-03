@@ -797,9 +797,9 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
           if (chat && !chat.isBlocked) {
             const preview =
               m.type === 'image'
-                ? '📷 Photo'
+                ? 'Photo'
                 : m.type === 'audio'
-                  ? '🎤 Voice message'
+                  ? 'Voice message'
                   : (m.body ?? '');
             for (const fn of incomingListeners.current) {
               fn({

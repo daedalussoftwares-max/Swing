@@ -5,7 +5,7 @@
  * tap targets, in order of "specificity wins" (RN press hits the innermost
  * pressable):
  *   1. Accept / Reject action buttons
- *   2. Avatar circle → opens the sender's profile screen
+ *   2. Avatar → the sender's photo full screen (their profile if no photo)
  *   3. The rest of the card body → opens the full plane-detail screen
  *
  * Accept / Reject play a short fly-off on the UI thread (accept: the
@@ -18,9 +18,11 @@
  * is visible on the detail screen.
  */
 
+import { Avatar } from '@/components/avatar';
+import { ImageViewerModal } from '@/components/image-viewer-modal';
 import * as Haptics from '@/lib/native/haptics';
 import { Ionicons } from '@/lib/native/vector-icons';
-import { memo, useCallback, useEffect } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -39,7 +41,7 @@ import Animated, {
 
 import { SwipeSafePressable } from '@/components/swipe-safe-pressable';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import type { Plane } from '@/types/plane';
 import { withFlag } from '@/lib/countries';
@@ -62,7 +64,8 @@ export const PlaneCard = memo(function PlaneCard({
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
 
-  const avatarInitial = plane.sender.name.charAt(0).toUpperCase();
+  const avatarUrl = plane.sender.avatarUrl;
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   // 0 = resting, 1 = accepted (flies up-right), -1 = rejected (drops left).
   const fly = useSharedValue(0);
@@ -136,6 +139,7 @@ export const PlaneCard = memo(function PlaneCard({
     <Animated.View
       style={[
         styles.card,
+        scheme === 'dark' ? styles.cardDark : styles.cardLight,
         {
           backgroundColor: c.surface,
           borderColor: c.border,
@@ -151,21 +155,20 @@ export const PlaneCard = memo(function PlaneCard({
       <View style={styles.topRow}>
         <View style={styles.senderRow}>
           <SwipeSafePressable
-            onPress={() => onOpenProfile?.(plane)}
-            style={[
-              styles.avatar,
-              { backgroundColor: c.tintMuted },
-            ]}
+            onPress={() => (avatarUrl ? setPhotoOpen(true) : onOpenProfile?.(plane))}
+            style={styles.avatar}
           >
-            <ThemedText style={[styles.avatarInitial, { color: c.tintPressed }]}>
-              {avatarInitial}
-            </ThemedText>
+            <Avatar uri={avatarUrl} name={plane.sender.name} size={44} />
           </SwipeSafePressable>
           <View style={styles.senderText}>
-            <ThemedText style={styles.senderName} numberOfLines={1}>
+            <ThemedText variant="headline" numberOfLines={1}>
               {plane.sender.name}
             </ThemedText>
-            <ThemedText style={[styles.distance, { color: c.textMuted }]}>
+            <ThemedText
+              variant="subheadline"
+              style={[styles.distance, { color: c.textMuted }]}
+              numberOfLines={1}
+            >
               {plane.sender.city && plane.sender.country
                 ? `${plane.sender.city}, ${withFlag(plane.sender.country)}`
                 : plane.sender.distanceKm > 0
@@ -191,7 +194,7 @@ export const PlaneCard = memo(function PlaneCard({
       <View style={styles.illustration}>
         <View style={[styles.illustrationGlow, { backgroundColor: c.tintMuted }]} />
         <Animated.View style={iconStyle}>
-          <Ionicons name="paper-plane-outline" size={80} color={c.tint} />
+          <Ionicons name="paper-plane-outline" size={64} color={c.tint} />
         </Animated.View>
       </View>
 
@@ -199,19 +202,9 @@ export const PlaneCard = memo(function PlaneCard({
       <ThemedText style={styles.message} numberOfLines={3}>
         {plane.message}
       </ThemedText>
-      <ThemedText style={[styles.tapHint, { color: c.textSubtle }]}>
+      <ThemedText variant="footnote" style={[styles.tapHint, { color: c.textMuted }]}>
         Tap to read full
       </ThemedText>
-
-      {/* Decorative dotted divider */}
-      <View style={styles.dotsRow}>
-        {Array.from({ length: 24 }).map((_, i) => (
-          <View
-            key={i}
-            style={[styles.dot, { backgroundColor: c.borderStrong }]}
-          />
-        ))}
-      </View>
       </SwipeSafePressable>
 
       {/* Action buttons — outside the card press target so Accept/Reject
@@ -219,29 +212,22 @@ export const PlaneCard = memo(function PlaneCard({
       <View style={styles.actions}>
         <ActionButton
           icon="close"
-          color={c.danger}
+          color={c.textMuted}
           label="Pass"
           onPress={handleReject}
-          bg={c.surface}
-          border={c.border}
+          bg={c.surfaceAlt}
         />
         <ActionButton
           icon="checkmark"
-          color={c.success}
+          color="#FFFFFF"
           label="Accept"
           onPress={handleAccept}
-          bg={c.surface}
-          border={c.border}
+          bg={c.success}
         />
       </View>
-
-      {/* Paper-fold corner accent (subtle visual nod to the design) */}
-      <View
-        style={[
-          styles.foldCorner,
-          { borderColor: c.border, backgroundColor: c.surfaceAlt },
-        ]}
-      />
+      {photoOpen && avatarUrl ? (
+        <ImageViewerModal uri={avatarUrl} align="top" onClose={() => setPhotoOpen(false)} />
+      ) : null}
     </Animated.View>
   );
 });
@@ -252,14 +238,12 @@ function ActionButton({
   label,
   onPress,
   bg,
-  border,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
   label: string;
   onPress: () => void;
   bg: string;
-  border: string;
 }) {
   const press = useSharedValue(1);
   const style = usePressStyle(press);
@@ -277,9 +261,9 @@ function ActionButton({
       accessibilityLabel={label}
     >
       <Animated.View
-        style={[styles.actionButton, { backgroundColor: bg, borderColor: border }, style]}
+        style={[styles.actionButton, { backgroundColor: bg }, style]}
       >
-        <Ionicons name={icon} size={28} color={color} />
+        <Ionicons name={icon} size={30} color={color} />
       </Animated.View>
     </Pressable>
   );
@@ -292,16 +276,22 @@ function usePressStyle(press: SharedValue<number>) {
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    borderRadius: Radii.xl,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 22,
     padding: Spacing.xl,
-    paddingBottom: Spacing['3xl'],
-    overflow: 'hidden',
+    paddingBottom: Spacing.xl,
+  },
+  // Light: borderless card lifted by a very soft, diffuse shadow.
+  cardLight: {
+    borderWidth: 0,
     shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 6,
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  // Dark: shadows don't read on black — a hairline edge does.
+  cardDark: {
+    borderWidth: StyleSheet.hairlineWidth,
   },
   cardBody: {
     flex: 1,
@@ -310,6 +300,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: Spacing.sm,
   },
   senderRow: {
     flexDirection: 'row',
@@ -327,96 +318,55 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitial: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  senderName: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
   distance: {
-    fontSize: 13,
-    marginTop: 2,
+    marginTop: 1,
   },
   agePill: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm + 2,
+    paddingVertical: 3,
     borderRadius: Radii.pill,
-    minWidth: 40,
+    minWidth: 36,
     alignItems: 'center',
   },
   ageText: {
-    fontSize: 12,
+    ...Type.caption1,
     fontWeight: '600',
   },
   illustration: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.md,
-    height: 110,
+    marginTop: Spacing.xl,
+    marginBottom: Spacing.lg,
+    height: 96,
   },
   illustrationGlow: {
     position: 'absolute',
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    opacity: 0.6,
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    opacity: 0.7,
   },
   message: {
-    fontSize: 17,
+    ...Type.body,
     lineHeight: 24,
     textAlign: 'center',
-    fontStyle: 'italic',
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.sm,
   },
   tapHint: {
-    fontSize: 11,
     textAlign: 'center',
     marginTop: Spacing.sm,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-    fontWeight: '600',
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: Spacing.lg,
-  },
-  dot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
   },
   actions: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: Spacing.xl,
+    gap: Spacing['2xl'],
     marginTop: Spacing.lg,
   },
   actionButton: {
-    width: 56,
-    height: 56,
+    width: 64,
+    height: 64,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
-  },
-  foldCorner: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 32,
-    height: 32,
-    borderTopLeftRadius: Radii.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderLeftWidth: StyleSheet.hairlineWidth,
   },
 });

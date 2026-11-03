@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"lib/stdid"
 	"lib/stdpasswd"
 
+	"serving/app/cmd/planes"
 	"serving/app/pkg/logx"
 )
 
@@ -76,7 +78,7 @@ func (s *Service) Register(ctx context.Context, email, password string) (AuthRes
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO profile_stats (account_id, planes_remaining) VALUES ($1, $2)
-	`, accountID, 5); err != nil {
+	`, accountID, planes.InitialPlaneBalance); err != nil {
 		return AuthResponse{}, fmt.Errorf("register insert profile_stats: %w", err)
 	}
 
@@ -118,7 +120,7 @@ func (s *Service) upgradePasswordHash(ctx context.Context, accountID stdid.UUID,
 	newHash, err := stdpasswd.Hash(password)
 	if err != nil {
 		// e.g. legacy password longer than bcrypt's 72-byte limit; keep the old hash.
-		logx.Warn("auth: password rehash skipped", "account_id", accountID.String(), "err", err.Error())
+		logx.WarnCtx(ctx, "auth: password rehash skipped", "account_id", accountID.String(), "err", err.Error())
 		return
 	}
 	// Compare-and-swap on the old hash so a concurrent password change wins.
@@ -126,7 +128,7 @@ func (s *Service) upgradePasswordHash(ctx context.Context, accountID stdid.UUID,
 		UPDATE accounts SET password_hash = $3, updated_at = NOW()
 		WHERE id = $1 AND password_hash = $2
 	`, accountID, oldHash, newHash); err != nil {
-		logx.Error("auth: password rehash failed", err, "account_id", accountID.String())
+		logx.ErrorCtx(ctx, "auth: password rehash failed", err, "account_id", accountID.String())
 	}
 }
 
@@ -207,7 +209,7 @@ func (s *Service) LoginGoogle(ctx context.Context, idToken string) (AuthResponse
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO profile_stats (account_id, planes_remaining) VALUES ($1, $2)
-	`, accountID, 5); err != nil {
+	`, accountID, planes.InitialPlaneBalance); err != nil {
 		return AuthResponse{}, fmt.Errorf("google insert profile_stats: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -479,6 +481,14 @@ func (s *Service) issueSession(ctx context.Context, accountID stdid.UUID) (AuthR
 	}, nil
 }
 
+// Balance as the user sees it: stored planes plus a refill that has come due
+// (computed, not written — spending applies the same rule and persists it).
+var (
+	meBalanceSQL      = planes.RefilledBalanceSQL("ps.planes_remaining", "ps.planes_empty_at")
+	meRefillInSQL     = planes.RefillInSecondsSQL("ps.planes_empty_at")
+	initialBalanceSQL = strconv.Itoa(planes.InitialPlaneBalance)
+)
+
 func (s *Service) loadAccountProfile(ctx context.Context, accountID stdid.UUID) (accountCredentials, profileRecord, error) {
 	var a accountCredentials
 	var p profileRecord
@@ -486,7 +496,8 @@ func (s *Service) loadAccountProfile(ctx context.Context, accountID stdid.UUID) 
 		SELECT a.id, a.email, a.password_hash, a.google_sub, a.created_at,
 		       p.account_id, p.username, p.name, p.dob, p.gender, p.bio,
 		       p.interests, p.city, p.country, p.avatar_url, p.profile_complete,
-		       COALESCE(ps.planes_remaining, 5)
+		       COALESCE(`+meBalanceSQL+`, `+initialBalanceSQL+`),
+		       `+meRefillInSQL+`
 		FROM accounts a
 		JOIN profiles p ON p.account_id = a.id
 		LEFT JOIN profile_stats ps ON ps.account_id = a.id
@@ -495,7 +506,7 @@ func (s *Service) loadAccountProfile(ctx context.Context, accountID stdid.UUID) 
 		&a.ID, &a.Email, &a.PasswordHash, &a.GoogleSub, &a.CreatedAt,
 		&p.AccountID, &p.Username, &p.Name, &p.Dob, &p.Gender, &p.Bio,
 		&p.Interests, &p.City, &p.Country, &p.AvatarURL, &p.ProfileComplete,
-		&p.PlanesRemaining,
+		&p.PlanesRemaining, &p.PlanesRefillInSec,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

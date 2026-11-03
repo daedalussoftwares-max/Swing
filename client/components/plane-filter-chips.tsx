@@ -1,6 +1,7 @@
 /**
- * Filter chip row for the send screen — a wrapping row of pill chips
- * with a single selected value. Selection colour + a little press
+ * Filter chip row for the send screen — an iOS grouped-section header
+ * above a wrapping row of rounded "segment" chips with a single selected
+ * value (selected = tint fill). Selection colour + a little press
  * squish run on the UI thread; rows are memoised so typing in the
  * composer doesn't re-render them.
  */
@@ -19,7 +20,7 @@ import Animated, {
 
 import type { ChipOption } from '@/components/plane-filter-model';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 type RowProps<T extends string> = {
@@ -44,7 +45,7 @@ function FilterChipRowInner<T extends string>({
   return (
     <View style={styles.row}>
       <View style={styles.labelRow}>
-        <Ionicons name={icon} size={14} color={c.textMuted} />
+        <Ionicons name={icon} size={13} color={c.textMuted} />
         <ThemedText style={[styles.label, { color: c.textMuted }]}>{label}</ThemedText>
         {hint ? (
           <ThemedText style={[styles.hint, { color: c.textSubtle }]} numberOfLines={1}>
@@ -91,18 +92,17 @@ export const FilterChip = memo(function FilterChip({
     sel.value = withTiming(selected ? 1 : 0, { duration: 180 });
   }, [selected, sel]);
 
-  const idleBg = c.surfaceAlt;
+  // Chips sit on the sheet's grouped background, so they use the "cell"
+  // colour: white on light grouped grey, elevated grey on dark.
+  const idleBg = scheme === 'dark' ? c.surfaceAlt : c.surface;
   const activeBg = c.tint;
-  const idleBorder = c.border;
-  const activeBorder = c.tint;
   const style = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(sel.value, [0, 1], [idleBg, activeBg]),
-    borderColor: interpolateColor(sel.value, [0, 1], [idleBorder, activeBorder]),
     transform: [{ scale: press.value }],
   }));
 
   const onPressIn = useCallback(() => {
-    press.value = withSpring(0.92, { damping: 15, stiffness: 400 });
+    press.value = withSpring(0.95, { damping: 15, stiffness: 400 });
   }, [press]);
   const onPressOut = useCallback(() => {
     press.value = withSpring(1, { damping: 12, stiffness: 300 });
@@ -142,25 +142,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    paddingHorizontal: Spacing.xs,
   },
+  // iOS grouped-list section header.
   label: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    ...Type.footnote,
     textTransform: 'uppercase',
   },
-  hint: { fontSize: 11, marginLeft: 'auto', flexShrink: 1 },
+  hint: { ...Type.caption1, marginLeft: 'auto', flexShrink: 1 },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.sm,
   },
   chip: {
+    minHeight: 36,
+    justifyContent: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 7,
+    borderRadius: Radii.md,
   },
-  chipText: { fontSize: 13, fontWeight: '600' },
-  chipTextSelected: { fontWeight: '700' },
+  chipText: { ...Type.subheadline },
+  chipTextSelected: { fontWeight: '600' },
 });

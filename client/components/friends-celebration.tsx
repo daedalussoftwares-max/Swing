@@ -29,7 +29,7 @@ import Animated, {
 
 import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import type { Sender } from '@/types/plane';
 
@@ -100,6 +100,7 @@ export function FriendsCelebration({
           <Animated.View
             style={[
               styles.card,
+              scheme === 'dark' ? styles.cardDark : styles.cardLight,
               { backgroundColor: c.surface, borderColor: c.border },
               cardStyle,
             ]}
@@ -107,24 +108,25 @@ export function FriendsCelebration({
             {/* X (close) — top-right corner */}
             <Pressable
               onPress={onDismiss}
-              hitSlop={12}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
               style={({ pressed }) => [
                 styles.closeBtn,
                 {
                   backgroundColor: c.surfaceAlt,
-                  borderColor: c.border,
-                  opacity: pressed ? 0.7 : 1,
+                  opacity: pressed ? PRESSED_OPACITY : 1,
                 },
               ]}
             >
-              <Ionicons name="close" size={18} color={c.text} />
+              <Ionicons name="close" size={16} color={c.textMuted} />
             </Pressable>
 
             {/* Heart / sparkle topper */}
             <View
               style={[
                 styles.sparkleRing,
-                { backgroundColor: c.tintMuted, borderColor: c.tint + '55' },
+                { backgroundColor: c.tintMuted, borderColor: c.surface },
               ]}
             >
               <Ionicons name="sparkles" size={20} color={c.tint} />
@@ -139,10 +141,13 @@ export function FriendsCelebration({
               />
             </View>
 
-            <ThemedText style={styles.headline}>
+            <ThemedText variant="title2" style={styles.headline}>
               You and {sender.name} are now friends
             </ThemedText>
-            <ThemedText style={[styles.sub, { color: c.textMuted }]}>
+            <ThemedText
+              variant="subheadline"
+              style={[styles.sub, { color: c.textMuted }]}
+            >
               {sender.city ? `${sender.city} · ` : ''}
               {sender.ageBadge}
               {sender.gender ? ` · ${sender.gender}` : ''}
@@ -150,6 +155,7 @@ export function FriendsCelebration({
 
             {sender.bio ? (
               <ThemedText
+                variant="body"
                 style={[styles.bio, { color: c.text }]}
                 numberOfLines={2}
               >
@@ -162,12 +168,10 @@ export function FriendsCelebration({
                 {interests.map((tag) => (
                   <View
                     key={tag}
-                    style={[
-                      styles.tag,
-                      { backgroundColor: c.surfaceAlt, borderColor: c.border },
-                    ]}
+                    style={[styles.tag, { backgroundColor: c.surfaceAlt }]}
                   >
                     <ThemedText
+                      variant="footnote"
                       style={[styles.tagText, { color: c.textMuted }]}
                     >
                       #{tag}
@@ -177,39 +181,37 @@ export function FriendsCelebration({
               </View>
             ) : null}
 
-            <ThemedText style={[styles.prompt, { color: c.textMuted }]}>
+            <ThemedText
+              variant="footnote"
+              style={[styles.prompt, { color: c.textMuted }]}
+            >
               Want to start chatting now?
             </ThemedText>
 
             <View style={styles.actions}>
               <Pressable
-                onPress={onDismiss}
-                style={({ pressed }) => [
-                  styles.secondaryBtn,
-                  {
-                    backgroundColor: c.surfaceAlt,
-                    borderColor: c.border,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <ThemedText style={[styles.secondaryBtnText, { color: c.text }]}>
-                  Not now
-                </ThemedText>
-              </Pressable>
-              <Pressable
                 onPress={onStartChat}
                 style={({ pressed }) => [
                   styles.primaryBtn,
                   {
-                    backgroundColor: c.tint,
-                    opacity: pressed ? 0.85 : 1,
+                    backgroundColor: pressed ? c.tintPressed : c.tint,
                   },
                 ]}
               >
-                <Ionicons name="chatbubble-ellipses" size={16} color="#fff" />
-                <ThemedText style={styles.primaryBtnText}>
+                <Ionicons name="chatbubble-ellipses" size={18} color="#FFFFFF" />
+                <ThemedText variant="headline" style={styles.primaryBtnText}>
                   Start chatting
+                </ThemedText>
+              </Pressable>
+              <Pressable
+                onPress={onDismiss}
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  { opacity: pressed ? PRESSED_OPACITY : 1 },
+                ]}
+              >
+                <ThemedText variant="body" style={{ color: c.tint }}>
+                  Not now
                 </ThemedText>
               </Pressable>
             </View>
@@ -223,7 +225,7 @@ export function FriendsCelebration({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.xl,
@@ -233,107 +235,93 @@ const styles = StyleSheet.create({
     maxWidth: 360,
     alignItems: 'center',
     paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.xl + Spacing.md,
-    paddingBottom: Spacing.lg,
-    borderRadius: Radii.xl,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingTop: Spacing['2xl'],
+    paddingBottom: Spacing.sm,
+    borderRadius: 22,
+  },
+  cardLight: {
     shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 24,
+    shadowOpacity: 0.18,
+    shadowRadius: 30,
     shadowOffset: { width: 0, height: 12 },
-    elevation: 8,
+    elevation: 10,
+  },
+  cardDark: {
+    borderWidth: StyleSheet.hairlineWidth,
   },
   closeBtn: {
     position: 'absolute',
-    top: 10,
-    right: 10,
+    top: Spacing.md,
+    right: Spacing.md,
     width: 30,
     height: 30,
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
     zIndex: 2,
   },
   sparkleRing: {
     position: 'absolute',
-    top: -18,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
+    top: -20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarWrap: {
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.lg,
   },
   headline: {
-    fontSize: 18,
-    fontWeight: '700',
     textAlign: 'center',
   },
   sub: {
-    fontSize: 13,
-    marginTop: 4,
+    marginTop: Spacing.xs,
     textAlign: 'center',
   },
   bio: {
-    fontSize: 13,
-    lineHeight: 18,
     textAlign: 'center',
-    marginTop: Spacing.sm,
+    marginTop: Spacing.md,
   },
   tagsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 6,
+    gap: Spacing.sm - 2,
     marginTop: Spacing.md,
   },
   tag: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: Spacing.sm + 2,
+    paddingVertical: 3,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  tagText: { fontSize: 11, fontWeight: '500' },
+  tagText: { fontWeight: '500' },
 
   prompt: {
-    fontSize: 13,
-    marginTop: Spacing.lg,
+    marginTop: Spacing.xl,
     textAlign: 'center',
   },
   actions: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
+    gap: Spacing.xs,
     marginTop: Spacing.md,
     width: '100%',
   },
-  secondaryBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
   primaryBtn: {
-    flex: 1.4,
-    height: 44,
-    borderRadius: Radii.pill,
+    height: 50,
+    borderRadius: Radii.button,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    gap: 6,
+    gap: Spacing.sm,
   },
   primaryBtnText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '700',
+    ...Type.headline,
+    color: '#FFFFFF',
+  },
+  secondaryBtn: {
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

@@ -52,7 +52,8 @@ export function ReportSheet({ visible, userId, userName, chatId, onClose, onRepo
     label: r.label,
     onPress: () => {
       onClose();
-      Alert.alert(`Report ${userName}?`, 'Our team reviews every report.', [
+      // Alert after the sheet's modal is gone, or it can be swallowed.
+      setTimeout(() => Alert.alert(`Report ${userName}?`, 'Our team reviews every report.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Report', onPress: () => void submit(r.id, false) },
         {
@@ -60,7 +61,7 @@ export function ReportSheet({ visible, userId, userName, chatId, onClose, onRepo
           style: 'destructive',
           onPress: () => void submit(r.id, true),
         },
-      ]);
+      ]), 300);
     },
   }));
 

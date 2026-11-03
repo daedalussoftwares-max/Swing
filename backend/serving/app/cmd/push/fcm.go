@@ -95,7 +95,7 @@ func (f *FCM) Notify(ctx context.Context, recipientID stdid.UUID, n Notification
 	}
 	devices, err := f.tokens.Tokens(ctx, recipientID)
 	if err != nil {
-		logx.Error("push: load device tokens", err, "recipient", recipientID.String())
+		logx.ErrorCtx(ctx, "push: load device tokens", err, "recipient", recipientID.String())
 		return err
 	}
 	if len(devices) == 0 {
@@ -103,7 +103,7 @@ func (f *FCM) Notify(ctx context.Context, recipientID stdid.UUID, n Notification
 	}
 	access, err := f.auth.Token(ctx)
 	if err != nil {
-		logx.Error("push: fcm access token", err)
+		logx.ErrorCtx(ctx, "push: fcm access token", err)
 		return err
 	}
 
@@ -124,7 +124,7 @@ func (f *FCM) Notify(ctx context.Context, recipientID stdid.UUID, n Notification
 			defer func() { <-sem }()
 			defer func() {
 				if r := recover(); r != nil {
-					logx.Error("push: send panic", fmt.Errorf("%v", r))
+					logx.ErrorCtx(ctx, "push: send panic", fmt.Errorf("%v", r))
 				}
 			}()
 			if err := f.sendOne(ctx, access, d, n); err != nil {
@@ -157,7 +157,7 @@ func (f *FCM) sendOne(ctx context.Context, access string, d DeviceToken, n Notif
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := f.http.Do(req)
 	if err != nil {
-		logx.Warn("push: fcm send failed", "err", err.Error(), "platform", d.Platform)
+		logx.WarnCtx(ctx, "push: fcm send failed", "err", err.Error(), "platform", d.Platform)
 		return err
 	}
 	defer resp.Body.Close()
@@ -171,13 +171,13 @@ func (f *FCM) sendOne(ctx context.Context, access string, d DeviceToken, n Notif
 	status, code, msg := parseFCMError(respBody)
 	if IsInvalidTokenError(resp.StatusCode, status, code, msg) {
 		if err := f.tokens.Remove(context.WithoutCancel(ctx), d.Token); err != nil {
-			logx.Error("push: remove invalid token", err)
+			logx.ErrorCtx(ctx, "push: remove invalid token", err)
 		} else {
-			logx.Info("push: removed invalid device token", "platform", d.Platform, "fcm_code", firstNonEmpty(code, status))
+			logx.InfoCtx(ctx, "push: removed invalid device token", "platform", d.Platform, "fcm_code", firstNonEmpty(code, status))
 		}
 		return fmt.Errorf("fcm: invalid token (%s)", firstNonEmpty(code, status))
 	}
-	logx.Warn("push: fcm send rejected",
+	logx.WarnCtx(ctx, "push: fcm send rejected",
 		"http_status", resp.StatusCode,
 		"fcm_status", status,
 		"fcm_code", code,

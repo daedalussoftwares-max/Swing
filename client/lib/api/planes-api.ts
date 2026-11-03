@@ -1,4 +1,5 @@
 import { authedFetch } from '@/lib/api/authed-fetch';
+import { refillAtFromSeconds } from '@/lib/plane-refill';
 import type {
   ApiMyLocation,
   ApiPlane,
@@ -22,6 +23,7 @@ export async function sendPlane(
     plane: res.plane,
     planesRemaining:
       typeof res.planesRemaining === 'number' ? res.planesRemaining : undefined,
+    planesRefillAt: refillAtFromSeconds(res.planesRefillInSec),
   };
 }
 

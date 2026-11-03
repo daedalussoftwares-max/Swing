@@ -7,7 +7,8 @@ import (
 	"lib/stdid"
 )
 
-// OnRealtimeConnect updates last_active_at and notifies friends.
+// OnRealtimeConnect runs when the user's app comes on screen: updates
+// last_active_at and tells friends they are online.
 func (s *Service) OnRealtimeConnect(ctx context.Context, accountID stdid.UUID) {
 	now := time.Now().UTC()
 	_, _ = s.db.ExecContext(ctx, `
@@ -16,7 +17,8 @@ func (s *Service) OnRealtimeConnect(ctx context.Context, accountID stdid.UUID) {
 	s.broadcastPresence(ctx, accountID, &now, true)
 }
 
-// OnRealtimeDisconnect updates last_active_at and notifies friends.
+// OnRealtimeDisconnect runs when the app leaves the screen or its last
+// socket closes: updates last_active_at (= last seen) and tells friends.
 func (s *Service) OnRealtimeDisconnect(ctx context.Context, accountID stdid.UUID) {
 	now := time.Now().UTC()
 	_, _ = s.db.ExecContext(ctx, `

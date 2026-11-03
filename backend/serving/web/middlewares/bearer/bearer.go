@@ -9,6 +9,7 @@ import (
 
 	"serving/app/cmd/common"
 	"serving/app/pkg/httpx"
+	"serving/app/pkg/logx"
 )
 
 type contextKey string
@@ -35,6 +36,8 @@ func WithBearerAuth() func(http.Handler) http.Handler {
 				return
 			}
 			ctx := context.WithValue(r.Context(), userIDKey, userID)
+			// Every later log line of this request carries user_id.
+			ctx = logx.SetContext(ctx, "user_id", userID.String())
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

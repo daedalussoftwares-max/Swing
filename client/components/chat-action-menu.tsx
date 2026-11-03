@@ -17,6 +17,8 @@ import { ActionSheet, type ActionSheetItem } from '@/components/action-sheet';
 import { ReportSheet } from '@/components/report-sheet';
 import { useChat, useChatsActions } from '@/lib/chats-context';
 
+const MODAL_HANDOFF_MS = 300;
+
 type Props = {
   chatId: string | null;
   visible: boolean;
@@ -31,11 +33,31 @@ export function ChatActionMenu({ chatId, visible, onClose, popOnDelete }: Props)
   const { pinChat, unpinChat, deleteChat, blockChat, unblockChat } =
     useChatsActions();
 
-  const [reporting, setReporting] = useState(false);
+  // Snapshot of who is being reported. Hosts clear `chatId` as soon as the
+  // action sheet closes, so the report sheet must not depend on it.
+  const [reportTarget, setReportTarget] = useState<{
+    userId: string;
+    userName: string;
+    chatId: string;
+  } | null>(null);
   const chat = useChat(chatId);
+
+  const reportSheet = (
+    <ReportSheet
+      visible={reportTarget !== null}
+      userId={reportTarget?.userId ?? ''}
+      userName={reportTarget?.userName ?? ''}
+      chatId={reportTarget?.chatId}
+      onClose={() => setReportTarget(null)}
+    />
+  );
+
   if (!chat) {
     return (
-      <ActionSheet visible={visible} items={[]} onClose={onClose} />
+      <>
+        <ActionSheet visible={visible} items={[]} onClose={onClose} />
+        {reportSheet}
+      </>
     );
   }
 
@@ -96,8 +118,11 @@ export function ChatActionMenu({ chatId, visible, onClose, popOnDelete }: Props)
       icon: 'flag-outline',
       label: 'Report',
       onPress: () => {
+        const target = { userId: chat.partner.id, userName: chat.partner.name, chatId: chat.id };
         onClose();
-        setReporting(true);
+        // Let the action sheet's modal finish dismissing first — opening a
+        // second Modal mid-dismiss is dropped on iOS.
+        setTimeout(() => setReportTarget(target), MODAL_HANDOFF_MS);
       },
     },
     {
@@ -122,13 +147,7 @@ export function ChatActionMenu({ chatId, visible, onClose, popOnDelete }: Props)
   return (
     <>
       <ActionSheet visible={visible} items={items} onClose={onClose} />
-      <ReportSheet
-        visible={reporting}
-        userId={chat.partner.id}
-        userName={chat.partner.name}
-        chatId={chat.id}
-        onClose={() => setReporting(false)}
-      />
+      {reportSheet}
     </>
   );
 }

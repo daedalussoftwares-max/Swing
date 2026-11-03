@@ -1,59 +1,42 @@
 /**
- * Shared tab-screen header chrome: optional back (previous tab) + children.
+ * Shared tab-screen header chrome.
+ *
+ * iOS style: tab screens have no back button (the tab bar is the
+ * navigation). Pass `title` for a large title (34pt bold) on the left;
+ * `children` go on the right as header actions — or, without a title,
+ * fill the row (e.g. the Home logo + icons).
  */
 
-import { Ionicons } from '@/lib/native/vector-icons';
-import { useRouter } from '@/lib/router';
-import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { Colors, Spacing } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-import { TAB_ROUTES, type TabRoute } from '@/components/tab-swipe-region';
-
-const BACK_SLOT = 40;
+import { ThemedText } from '@/components/themed-text';
+import { Spacing } from '@/constants/theme';
+import { type TabRoute } from '@/components/tab-swipe-region';
 
 type Props = {
+  /** Kept for call-site compatibility; tab headers no longer show a back button. */
   route: TabRoute;
-  children: React.ReactNode;
+  /** Large title shown on the left. */
+  title?: string;
+  children?: React.ReactNode;
   style?: ViewStyle;
   /** Tighter horizontal inset — home logo / icons flush to screen edges. */
   compact?: boolean;
 };
 
-export function TabNavHeader({ route, children, style, compact }: Props) {
-  const scheme = useColorScheme() ?? 'light';
-  const c = Colors[scheme];
-  const router = useRouter();
-  const index = TAB_ROUTES.indexOf(route);
-  const canBack = index > 0;
-
-  const goBack = () => {
-    if (!canBack) return;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    router.navigate(TAB_ROUTES[index - 1] as any);
-  };
-
+export function TabNavHeader({ title, children, style, compact }: Props) {
   return (
-    <View
-      style={[
-        styles.row,
-        compact ? styles.rowCompact : null,
-        style,
-      ]}
-    >
-      {canBack ? (
-        <Pressable
-          onPress={goBack}
-          hitSlop={10}
-          style={({ pressed }) => [
-            styles.backBtn,
-            pressed && { opacity: 0.6 },
-          ]}
-        >
-          <Ionicons name="chevron-back" size={26} color={c.text} />
-        </Pressable>
-      ) : null}
-      <View style={styles.content}>{children}</View>
+    <View style={[styles.row, compact ? styles.rowCompact : null, style]}>
+      {title ? (
+        <View style={styles.titled}>
+          <ThemedText variant="largeTitle" numberOfLines={1} style={styles.title}>
+            {title}
+          </ThemedText>
+          {children ? <View style={styles.actions}>{children}</View> : null}
+        </View>
+      ) : (
+        <View style={styles.content}>{children}</View>
+      )}
     </View>
   );
 }
@@ -62,22 +45,29 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
+    paddingBottom: Spacing.sm,
+    minHeight: 52,
   },
   rowCompact: {
     paddingHorizontal: Spacing.sm,
   },
-  backBtn: {
-    width: BACK_SLOT,
-    height: BACK_SLOT,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-    marginLeft: -4,
+  titled: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+    minWidth: 0,
   },
-  backSlot: {
-    width: BACK_SLOT,
+  title: {
+    flexShrink: 1,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
   },
   content: {
     flex: 1,

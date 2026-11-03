@@ -39,7 +39,7 @@ func writeServiceError(w http.ResponseWriter, r *http.Request, op string, err er
 	case errors.Is(err, auth.ErrGoogleNotConfigured):
 		httpx.Error(w, r, http.StatusServiceUnavailable, "GOOGLE_NOT_CONFIGURED", "Google sign-in is not configured on the server.")
 	default:
-		logx.Error("auth handler error", err, attrs...)
+		logx.ErrorCtx(r.Context(), "auth handler error", err, attrs...)
 		httpx.Error(w, r, http.StatusInternalServerError, "INTERNAL", "Something went wrong. Try again.")
 	}
 }

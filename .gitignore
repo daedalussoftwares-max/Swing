@@ -72,3 +72,8 @@ Thumbs.db
 
 # Local notes for later (not committed)
 LATER.md
+
+# Release signing — the upload key lives outside the repo (~/.swing/)
+*.keystore
+!client/android/app/debug.keystore
+keystore.properties

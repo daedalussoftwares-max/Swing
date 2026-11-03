@@ -31,6 +31,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { uploadAndSaveAvatar } from '@/lib/upload-media';
 import { unregisterPushToken } from '@/lib/push/unregister';
+import { setContext as setLogContext } from '@/lib/logger';
 
 // ── Public types ──────────────────────────────────────────────────────────
 
@@ -226,6 +227,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // can still open the app.
   useEffect(() => {
     if (state.status === 'signed-in' && state.user) void writeCachedUser(state.user);
+    // Every log line after sign-in carries user_id; cleared on sign-out.
+    setLogContext({ user_id: state.status === 'signed-in' ? state.user?.id : null });
   }, [state]);
 
   const signUpWithEmail = useCallback(

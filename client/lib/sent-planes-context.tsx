@@ -256,7 +256,7 @@ export function SentPlanesProvider({ children }: { children: ReactNode }) {
             next.splice(Math.min(idx, next.length), 0, final);
             return next;
           });
-          spend.commit(res.planesRemaining);
+          spend.commit(res.planesRemaining, res.planesRefillAt);
           return { ok: true, plane: final };
         } catch (error) {
           setSentPlanes((prev) => prev.filter((p) => p.id !== tempId));

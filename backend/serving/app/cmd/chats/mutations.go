@@ -32,6 +32,10 @@ func (s *Service) SetReaction(
 	if err != nil {
 		return err
 	}
+	// Only the person a message was sent to can react to it.
+	if senderID == accountID {
+		return ErrForbidden
+	}
 
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO chat_message_reactions (message_id, account_id, emoji)

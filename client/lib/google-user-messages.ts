@@ -2,6 +2,8 @@
  * User-facing Google sign-in copy only. Technical details go to console in __DEV__.
  */
 
+import { getLogger } from '@/lib/logger';
+
 import { Platform } from 'react-native';
 
 export const GOOGLE_SIGNIN_UNAVAILABLE =
@@ -43,7 +45,7 @@ export function googleSetupDevHint(
     return 'Missing SWING_GOOGLE_WEB_CLIENT_ID in client/.env';
   }
   if (Platform.OS === 'ios' && !iosClientId) {
-    return 'Missing SWING_GOOGLE_IOS_CLIENT_ID — use bundle com.rahulsaw.swing (see GOOGLE-AUTH-SETUP.md)';
+    return 'Missing SWING_GOOGLE_IOS_CLIENT_ID — use bundle com.daedalus.swing (see GOOGLE-AUTH-SETUP.md)';
   }
   if (Platform.OS === 'android' && !androidClientId) {
     return 'Missing SWING_GOOGLE_ANDROID_CLIENT_ID — see GOOGLE-AUTH-SETUP.md';
@@ -58,8 +60,8 @@ export class GoogleSignInError extends Error {
     super(userMessage);
     this.name = 'GoogleSignInError';
     this.userMessage = userMessage;
-    if (__DEV__ && devDetail) {
-      console.warn('[Google OAuth]', devDetail);
+    if (devDetail) {
+      getLogger('auth.google').warn('Google sign-in failed', { detail: devDetail });
     }
   }
 }
@@ -96,7 +98,7 @@ export function humanizeGoogleFailure(
     return new GoogleSignInError(
       GOOGLE_SIGNIN_FAILED,
       rawDetail ??
-        'token exchange failed — use iOS OAuth client with bundle com.rahulsaw.swing',
+        'token exchange failed — use iOS OAuth client with bundle com.daedalus.swing',
     );
   }
 
@@ -109,7 +111,7 @@ export function humanizeGoogleFailure(
     return new GoogleSignInError(
       GOOGLE_SIGNIN_FAILED,
       rawDetail ??
-        'redirect_uri mismatch — create iOS OAuth client for bundle com.rahulsaw.swing',
+        'redirect_uri mismatch — create iOS OAuth client for bundle com.daedalus.swing',
     );
   }
 

@@ -3,7 +3,7 @@ package common
 import (
 	"context"
 	"fmt"
-	"log"
+	"serving/app/pkg/logx"
 	"strings"
 
 	"lib/pg"
@@ -50,9 +50,9 @@ func RunStartupTasks() error {
 			return fmt.Errorf("r2: %w", err)
 		}
 		r2Client = client
-		log.Printf("r2 media storage enabled (bucket=%s)", r2Cfg.Bucket)
+		logx.Info("r2 media storage enabled", "bucket", r2Cfg.Bucket)
 	} else {
-		log.Printf("r2 media storage disabled (missing r2 config)")
+		logx.Warn("r2 media storage disabled (missing r2 config)")
 	}
 
 	pusher := newPusher(db)
@@ -74,14 +74,14 @@ func newPusher(db *pg.DB) push.Pusher {
 	cfg := config.GetPush()
 	path := strings.TrimSpace(cfg.FCMServiceAccountFile)
 	if path == "" {
-		log.Printf("push notifications disabled (push.fcm_service_account_file not set)")
+		logx.Warn("push notifications disabled (push.fcm_service_account_file not set)")
 		return push.Noop{}
 	}
 	fcm, err := push.NewFCMFromFile(path, cfg.FCMProjectID, db.SQL())
 	if err != nil {
-		log.Printf("push notifications disabled: %v", err)
+		logx.Warn("push notifications disabled", "err", err.Error())
 		return push.Noop{}
 	}
-	log.Printf("push notifications enabled (fcm project=%s)", fcm.ProjectID())
+	logx.Info("push notifications enabled", "fcm_project", fcm.ProjectID())
 	return fcm
 }

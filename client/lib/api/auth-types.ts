@@ -14,6 +14,10 @@ export type AuthUser = {
   avatarUrl?: string;
   profileComplete: boolean;
   planesRemaining?: number;
+  /** Server: seconds until 2 planes refill (only while the balance is 0). */
+  planesRefillInSec?: number;
+  /** Client: local epoch ms when that refill lands (set on receipt). */
+  planesRefillAt?: number;
   createdAt: string;
 };
 

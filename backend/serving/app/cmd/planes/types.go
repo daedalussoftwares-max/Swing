@@ -7,12 +7,12 @@ import (
 )
 
 const (
-	MaxMessageLen       = 200
-	PlaneLifetime       = 24 * time.Hour
-	MaxInboxPer24h      = 5
-	ResendCooldown      = 30 * 24 * time.Hour
-	MaxCandidatePool    = 300
-	InitialPlaneBalance = 5
+	MinMessageLen    = 8
+	MaxMessageLen    = 500
+	PlaneLifetime    = 24 * time.Hour
+	MaxInboxPer24h   = 5
+	ResendCooldown   = 30 * 24 * time.Hour
+	MaxCandidatePool = 300
 	// DummyAcceptDelay is how long a plane stays "pending" before the dummy
 	// recipient auto-accepts (no chat — status-only).
 	DummyAcceptDelay = 10 * time.Second

@@ -23,7 +23,10 @@ type MeUser struct {
 	Provider        string  `json:"provider"`
 	ProfileComplete bool    `json:"profileComplete"`
 	PlanesRemaining int     `json:"planesRemaining"`
-	CreatedAt       string  `json:"createdAt"`
+	// Seconds (server clock) until 2 planes arrive; omitted when no refill
+	// is pending (the balance hasn't hit 0).
+	PlanesRefillInSec *int   `json:"planesRefillInSec,omitempty"`
+	CreatedAt         string `json:"createdAt"`
 }
 
 type AuthResponse struct {
@@ -54,18 +57,19 @@ type accountCredentials struct {
 }
 
 type profileRecord struct {
-	AccountID       stdid.UUID
-	Username        sql.NullString
-	Name            sql.NullString
-	Dob             sql.NullTime
-	Gender          sql.NullString
-	Bio             string
-	Interests       string
-	City            sql.NullString
-	Country         sql.NullString
-	AvatarURL       sql.NullString
-	ProfileComplete bool
-	PlanesRemaining int
+	AccountID         stdid.UUID
+	Username          sql.NullString
+	Name              sql.NullString
+	Dob               sql.NullTime
+	Gender            sql.NullString
+	Bio               string
+	Interests         string
+	City              sql.NullString
+	Country           sql.NullString
+	AvatarURL         sql.NullString
+	ProfileComplete   bool
+	PlanesRemaining   int
+	PlanesRefillInSec sql.NullInt64
 }
 
 func providerFor(a accountCredentials) string {
@@ -86,6 +90,10 @@ func ToMeUser(a accountCredentials, p profileRecord) MeUser {
 		ProfileComplete: p.ProfileComplete,
 		PlanesRemaining: p.PlanesRemaining,
 		CreatedAt:       a.CreatedAt.UTC().Format(time.RFC3339),
+	}
+	if p.PlanesRefillInSec.Valid {
+		n := int(p.PlanesRefillInSec.Int64)
+		u.PlanesRefillInSec = &n
 	}
 	if p.Username.Valid {
 		u.Username = &p.Username.String

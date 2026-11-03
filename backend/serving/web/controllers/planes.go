@@ -38,10 +38,14 @@ func SendPlane(w http.ResponseWriter, r *http.Request) {
 		writePlaneServiceError(w, r, "planes.send", err)
 		return
 	}
-	httpx.JSON(w, http.StatusAccepted, map[string]any{
+	resp := map[string]any{
 		"plane":           res.Plane,
 		"planesRemaining": res.PlanesRemaining,
-	})
+	}
+	if res.PlanesRefillInSec != nil {
+		resp["planesRefillInSec"] = *res.PlanesRefillInSec
+	}
+	httpx.JSON(w, http.StatusAccepted, resp)
 }
 
 func ListInboxPlanes(w http.ResponseWriter, r *http.Request) {
@@ -113,7 +117,7 @@ func RejectPlane(w http.ResponseWriter, r *http.Request) {
 func writePlaneServiceError(w http.ResponseWriter, r *http.Request, op string, err error) {
 	switch {
 	case errors.Is(err, planes.ErrInvalidInput):
-		httpx.Error(w, r, http.StatusBadRequest, "INVALID_INPUT", "Check your message (up to 200 characters) and filters.")
+		httpx.Error(w, r, http.StatusBadRequest, "INVALID_INPUT", "Check your message (8–500 characters) and filters.")
 	case errors.Is(err, planes.ErrNoCandidates):
 		httpx.Error(w, r, http.StatusConflict, "NO_CANDIDATES", "No one matches those filters right now. Try again later.")
 	case errors.Is(err, planes.ErrInsufficientPlanes):

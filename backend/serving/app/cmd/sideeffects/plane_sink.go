@@ -34,8 +34,8 @@ func (p *PlaneSink) PlaneDelivered(
 	senderName, planeID, preview string,
 ) error {
 	p.pushAsync(ctx, recipientID, push.Notification{
-		Title: "✈️ A paper plane landed!",
-		Body:  pushPreview(preview, "Open Swing to catch it."),
+		Title: "You have a new paper plane",
+		Body:  pushPreview(preview, "Someone sent you a note. Open Swing to read it."),
 		Data: map[string]string{
 			"type":    "plane_received",
 			"planeId": planeID,
@@ -44,7 +44,7 @@ func (p *PlaneSink) PlaneDelivered(
 	if p.Notifications == nil {
 		return nil
 	}
-	title := fmt.Sprintf("New plane from %s", senderName)
+	title := fmt.Sprintf("New paper plane from %s", senderName)
 	_, err := p.Notifications.Create(
 		ctx,
 		recipientID,
@@ -86,8 +86,8 @@ func (p *PlaneSink) PlaneAccepted(
 		name = "Someone"
 	}
 	p.pushAsync(ctx, senderID, push.Notification{
-		Title: fmt.Sprintf("%s caught your plane ✈️", name),
-		Body:  "Say hi, your chat is ready.",
+		Title: fmt.Sprintf("%s caught your plane", name),
+		Body:  "Your chat is open. Say hello.",
 		Data: map[string]string{
 			"type":    "plane_accepted",
 			"planeId": planeID,
@@ -96,18 +96,34 @@ func (p *PlaneSink) PlaneAccepted(
 		ThreadID: chatID,
 	})
 	if p.Notifications != nil {
-		title := fmt.Sprintf("%s accepted your plane", accepterName)
+		title := fmt.Sprintf("%s caught your plane", accepterName)
 		_, err := p.Notifications.Create(
 			ctx,
 			senderID,
 			notifications.KindPlaneAccepted,
 			title,
-			"Tap to start chatting",
+			"Your chat is open. Say hello.",
 			accepterName,
 			fmt.Sprintf("/chat/%s", chatID),
 		)
 		return err
 	}
+	return nil
+}
+
+// PlanesRefilled tells the user their planes are back: a realtime event so an
+// open app updates its balance at once, and a push when the app isn't open.
+func (p *PlaneSink) PlanesRefilled(ctx context.Context, accountID stdid.UUID, amount int) error {
+	if p.Hub != nil {
+		p.Hub.BroadcastToUser(accountID, "planes.refilled", map[string]int{"amount": amount})
+	}
+	p.pushAsync(ctx, accountID, push.Notification{
+		Title: "Your planes are back",
+		Body:  fmt.Sprintf("You have %d new planes. Write a note and send it off.", amount),
+		Data: map[string]string{
+			"type": "planes_refilled",
+		},
+	})
 	return nil
 }
 
@@ -127,7 +143,7 @@ func (p *PlaneSink) pushAsync(_ context.Context, userID stdid.UUID, n push.Notif
 		ctx, cancel := context.WithTimeout(bg, pushTimeout)
 		defer cancel()
 		if err := p.Push.Notify(ctx, userID, n); err != nil {
-			logx.Warn("push: plane notification failed", "type", n.Data["type"], "err", err.Error())
+			logx.WarnCtx(ctx, "push: plane notification failed", "type", n.Data["type"], "err", err.Error())
 		}
 	})
 }

@@ -8,6 +8,7 @@
  * red screens, just `null` / no-ops.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getLogger } from '@/lib/logger';
 
 type MessagingModule = typeof import('@react-native-firebase/messaging');
 type AppModule = typeof import('@react-native-firebase/app');
@@ -36,7 +37,7 @@ function loadModules() {
 function logOnce(msg: string, e?: unknown) {
   if (warned || !__DEV__) return;
   warned = true;
-  console.info(`[push] ${msg}${e ? `: ${(e as Error)?.message ?? e}` : ''}`);
+  getLogger('push').info(msg, e ? { err: (e as Error)?.message ?? String(e) } : undefined);
 }
 
 /** The messaging module + instance, or null when Firebase isn't configured. */

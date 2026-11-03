@@ -60,6 +60,10 @@ export type ApiPlane = {
 export type ApiSendPlaneResponse = {
   plane: ApiPlane;
   planesRemaining?: number;
+  /** Server: seconds until the refill, when this send emptied the balance. */
+  planesRefillInSec?: number;
+  /** Client: local epoch ms of that refill (set on receipt). */
+  planesRefillAt?: number;
 };
 
 /** Realtime `plane.outbox.updated` payload (sent to the plane's sender). */

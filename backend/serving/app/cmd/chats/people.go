@@ -94,7 +94,7 @@ func (s *Service) PublicProfile(ctx context.Context, viewerID, userID stdid.UUID
 		p.LastActiveAt = &t
 	}
 	if s.hub != nil && !hiddenFromMe && !p.BlockedByMe {
-		p.Online = s.hub.IsOnline(userID)
+		p.Online = s.hub.IsForeground(userID)
 	}
 	return p, nil
 }

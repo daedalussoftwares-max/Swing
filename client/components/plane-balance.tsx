@@ -17,7 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { usePlaneBalance } from '@/lib/plane-balance-context';
 
@@ -60,7 +60,6 @@ export function PlaneBalance() {
         styles.container,
         {
           backgroundColor: isEmpty ? c.surfaceAlt : c.tintMuted,
-          borderColor: isEmpty ? c.border : c.tint,
         },
         pillStyle,
       ]}
@@ -70,11 +69,11 @@ export function PlaneBalance() {
         <Ionicons
           name="paper-plane"
           size={14}
-          color={isEmpty ? c.textSubtle : c.tintPressed}
+          color={isEmpty ? c.textMuted : c.tint}
         />
       </Animated.View>
       <ThemedText
-        style={[styles.count, { color: isEmpty ? c.textSubtle : c.tintPressed }]}
+        style={[styles.count, { color: isEmpty ? c.textMuted : c.tint }]}
       >
         {count}
       </ThemedText>
@@ -86,15 +85,14 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+    height: 32,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   count: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Type.subheadline,
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
 });

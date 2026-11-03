@@ -1,7 +1,8 @@
 /**
  * Bottom-sheet country picker for the send-screen filters.
  * "Anywhere" (null) + the curated list from `lib/countries.ts`, with a
- * quick search box.
+ * quick search box. iOS sheet look: grabber, centred title with a tint
+ * "Done", search field, plain list with inset separators + checkmark.
  */
 
 import * as Haptics from '@/lib/native/haptics';
@@ -19,7 +20,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { COUNTRIES, withFlag } from '@/lib/countries';
 
@@ -76,30 +77,34 @@ export function CountrySheet({ visible, value, onSelect, onClose }: Props) {
             styles.sheet,
             {
               backgroundColor: c.surface,
-              borderColor: c.border,
               maxHeight: height * 0.72,
             },
           ]}
         >
           <View style={[styles.handle, { backgroundColor: c.borderStrong }]} />
           <View style={styles.titleRow}>
-            <ThemedText style={styles.title}>Send it to…</ThemedText>
-            <Pressable onPress={close} hitSlop={10}>
-              <Ionicons name="close" size={22} color={c.textMuted} />
+            <View style={styles.titleSide} />
+            <ThemedText variant="headline" style={styles.title} numberOfLines={1}>
+              Country
+            </ThemedText>
+            <Pressable
+              onPress={close}
+              hitSlop={10}
+              style={({ pressed }) => [styles.titleSide, { opacity: pressed ? PRESSED_OPACITY : 1 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Done"
+            >
+              <ThemedText style={[styles.done, { color: c.tint }]}>Done</ThemedText>
             </Pressable>
           </View>
-          <View
-            style={[
-              styles.search,
-              { backgroundColor: c.surfaceAlt, borderColor: c.border },
-            ]}
-          >
-            <Ionicons name="search" size={16} color={c.textSubtle} />
+          <View style={[styles.search, { backgroundColor: c.surfaceAlt }]}>
+            <Ionicons name="search" size={16} color={c.textMuted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search countries"
-              placeholderTextColor={c.textSubtle}
+              placeholder="Search"
+              placeholderTextColor={c.textMuted}
+              clearButtonMode="while-editing"
               style={[styles.searchInput, { color: c.text }]}
               autoCorrect={false}
               returnKeyType="search"
@@ -143,26 +148,19 @@ const CountryRow = memo(function CountryRow({
   return (
     <Pressable
       onPress={() => onPick(row.value)}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
       style={({ pressed }) => [
         styles.row,
-        selected && { backgroundColor: c.tintMuted },
-        pressed && !selected && { backgroundColor: c.surfaceAlt },
+        pressed && { backgroundColor: c.surfaceAlt },
       ]}
     >
-      <Ionicons
-        name={row.value === null ? 'earth' : 'flag-outline'}
-        size={18}
-        color={selected ? c.tint : c.textMuted}
-      />
-      <ThemedText
-        style={[
-          styles.rowLabel,
-          selected && { color: c.tint, fontWeight: '700' },
-        ]}
-      >
-        {row.label}
-      </ThemedText>
-      {selected ? <Ionicons name="checkmark" size={20} color={c.tint} /> : null}
+      <View style={[styles.rowInner, { borderBottomColor: c.border }]}>
+        <ThemedText variant="body" style={styles.rowLabel} numberOfLines={1}>
+          {row.label}
+        </ThemedText>
+        {selected ? <Ionicons name="checkmark" size={20} color={c.tint} /> : null}
+      </View>
     </Pressable>
   );
 });
@@ -176,44 +174,49 @@ const styles = StyleSheet.create({
   sheet: {
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingTop: Spacing.sm,
+    paddingTop: 6,
+    overflow: 'hidden',
   },
+  // iOS sheet grabber.
   handle: {
     alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
+    width: 36,
+    height: 5,
+    borderRadius: 2.5,
     marginBottom: Spacing.sm,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.md,
+    minHeight: 44,
+    paddingHorizontal: Spacing.lg,
+    marginBottom: Spacing.xs,
   },
-  title: { fontSize: 18, fontWeight: '700' },
+  titleSide: { width: 64, alignItems: 'flex-end' },
+  title: { flex: 1, textAlign: 'center' },
+  done: { ...Type.headline },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
+    gap: 6,
+    height: 36,
     marginHorizontal: Spacing.lg,
     marginBottom: Spacing.sm,
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.sm,
     borderRadius: Radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  searchInput: { flex: 1, paddingVertical: 10, fontSize: 15 },
-  list: { paddingHorizontal: Spacing.sm, paddingBottom: Spacing.lg },
-  row: {
+  searchInput: { flex: 1, ...Type.body, paddingVertical: 0 },
+  list: { paddingBottom: Spacing.lg },
+  row: { paddingLeft: Spacing.lg },
+  rowInner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 13,
-    borderRadius: Radii.md,
+    minHeight: 44,
+    paddingVertical: 11,
+    paddingRight: Spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  rowLabel: { flex: 1, fontSize: 15 },
-  empty: { textAlign: 'center', paddingVertical: Spacing.xl, fontSize: 14 },
+  rowLabel: { flex: 1 },
+  empty: { ...Type.subheadline, textAlign: 'center', paddingVertical: Spacing.xl },
 });

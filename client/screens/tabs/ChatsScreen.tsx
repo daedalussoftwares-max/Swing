@@ -28,7 +28,7 @@ import { SwipeSafePressable } from '@/components/swipe-safe-pressable';
 import { TabNavHeader } from '@/components/tab-nav-header';
 import { TabSwipeRegion } from '@/components/tab-swipe-region';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, PRESSED_OPACITY, Radii, Spacing, Type } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useRealtimeConnected } from '@/hooks/use-realtime-connected';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
@@ -36,6 +36,11 @@ import { useTabFocusFade } from '@/hooks/use-tab-focus-fade';
 import { useChatList, useChatsActions, useChatsMeta } from '@/lib/chats-context';
 import { useUserSettings } from '@/lib/user-settings-context';
 import type { Chat } from '@/types/chat';
+
+const AVATAR_SIZE = 54;
+const AVATAR_GAP = Spacing.md;
+/** iOS systemBlue — read receipts. */
+const SEEN_BLUE = '#007AFF';
 
 export default function ChatsScreen() {
   const scheme = useColorScheme() ?? 'light';
@@ -136,26 +141,16 @@ export default function ChatsScreen() {
 
   const chatsHeader = (
     <Animated.View style={fadeStyle}>
-      <TabNavHeader route="/chats">
-        <View style={styles.titleRow}>
-          <ThemedText style={styles.title}>
-            {!connected && loaded ? 'Connecting…' : 'Chats'}
-          </ThemedText>
-          {connected || !loaded ? (
-            <View style={[styles.pill, { backgroundColor: c.surfaceAlt }]}>
-              <ThemedText style={[styles.pillText, { color: c.textMuted }]}>
-                {chats.length}
-              </ThemedText>
-            </View>
-          ) : null}
-        </View>
-
+      <TabNavHeader
+        route="/chats"
+        title={!connected && loaded ? 'Connecting…' : 'Chats'}
+      >
         <Pressable
           onPress={openStatusScreen}
           hitSlop={10}
           style={({ pressed }) => [
             styles.storyBtn,
-            pressed && { opacity: 0.7 },
+            pressed && { opacity: PRESSED_OPACITY },
           ]}
         >
           <Avatar
@@ -211,20 +206,22 @@ export default function ChatsScreen() {
         >
           {chatsHeader}
           <View style={styles.emptyState}>
-            <View style={[styles.emptyIcon, { backgroundColor: c.surfaceAlt }]}>
-              <Ionicons
-                name="chatbubble-outline"
-                size={32}
-                color={c.tint}
-              />
-            </View>
-            <ThemedText style={styles.emptyTitle}>No chats yet</ThemedText>
+            <Ionicons
+              name="chatbubbles-outline"
+              size={56}
+              color={c.textSubtle}
+              style={styles.emptyIcon}
+            />
+            <ThemedText variant="title2" style={styles.emptyTitle}>
+              No Chats Yet
+            </ThemedText>
             <ThemedText
+              variant="body"
               style={[styles.emptySub, { color: c.textMuted }]}
             >
               Once you accept a paper plane, your conversations will land
-              here. In the meantime — share a status from the
-              <ThemedText style={{ fontWeight: '700' }}> + </ThemedText>
+              here. In the meantime, share a status from the
+              <ThemedText variant="headline" style={{ color: c.textMuted }}> + </ThemedText>
               up top.
             </ThemedText>
           </View>
@@ -253,15 +250,15 @@ export default function ChatsScreen() {
                   style={[
                     styles.searchBox,
                     styles.searchBoxInList,
-                    { backgroundColor: c.surfaceAlt, borderColor: c.border },
+                    { backgroundColor: c.surfaceAlt },
                   ]}
                 >
-                  <Ionicons name="search" size={16} color={c.textMuted} />
+                  <Ionicons name="search" size={17} color={c.textMuted} />
                   <TextInput
                     value={query}
                     onChangeText={setQuery}
-                    placeholder="Search chats or messages"
-                    placeholderTextColor={c.textSubtle}
+                    placeholder="Search"
+                    placeholderTextColor={c.textMuted}
                     style={[styles.searchInput, { color: c.text }]}
                     returnKeyType="search"
                     autoCorrect={false}
@@ -271,8 +268,8 @@ export default function ChatsScreen() {
                     <Pressable hitSlop={8} onPress={() => setQuery('')}>
                       <Ionicons
                         name="close-circle"
-                        size={16}
-                        color={c.textMuted}
+                        size={17}
+                        color={c.textSubtle}
                       />
                     </Pressable>
                   ) : null}
@@ -295,9 +292,12 @@ export default function ChatsScreen() {
           )}
           ListEmptyComponent={() => (
             <View style={styles.searchEmpty}>
-              <Ionicons name="search-outline" size={28} color={c.textMuted} />
-              <ThemedText style={styles.searchEmptyTitle}>No matches</ThemedText>
+              <Ionicons name="search" size={40} color={c.textSubtle} />
+              <ThemedText variant="title3" style={styles.searchEmptyTitle}>
+                No Results
+              </ThemedText>
               <ThemedText
+                variant="subheadline"
                 style={[styles.searchEmptySub, { color: c.textMuted }]}
               >
                 Try a different name or word.
@@ -340,23 +340,27 @@ const ChatRow = memo(function ChatRow({
   // Body for the preview line — falls back to icon-prefixed labels for
   // non-text messages. View-once labels signal the tombstone state so
   // recipients can tell at a glance what's waiting in the thread.
+  // Media previews get a small SF-style glyph instead of an emoji prefix.
   let previewBody: string;
+  let previewIcon: 'camera' | 'mic' | null = null;
   if (!lastMessage) {
-    previewBody = 'Say hi 👋';
+    previewBody = 'Say hi';
   } else if (lastMessage.deletedAt) {
     previewBody = 'Unsent message';
   } else if (lastMessage.kind === 'image') {
+    previewIcon = 'camera';
     previewBody = lastMessage.viewOnce
       ? lastMessage.viewedAt
-        ? '📷 Photo · Opened'
-        : '📷 Photo · View once'
-      : '📷 Photo';
+        ? 'Photo · Opened'
+        : 'Photo · View once'
+      : 'Photo';
   } else if (lastMessage.kind === 'audio') {
+    previewIcon = 'mic';
     previewBody = lastMessage.viewOnce
       ? lastMessage.viewedAt
-        ? '🎤 Voice · Opened'
-        : '🎤 Voice · Listen once'
-      : '🎤 Voice message';
+        ? 'Voice · Opened'
+        : 'Voice · Listen once'
+      : 'Voice message';
   } else {
     previewBody = lastMessage.text;
   }
@@ -375,6 +379,9 @@ const ChatRow = memo(function ChatRow({
   // chat. Two siblings = each touch target is unambiguous; long-press
   // is duplicated on both so the action menu still opens from
   // anywhere on the row.
+  const showTyping = !!chat.partnerTyping && !isBlocked;
+  const previewColor = showTyping ? c.tint : unread ? c.text : c.textMuted;
+
   return (
     <Animated.View
       entering={FadeIn.duration(180)}
@@ -389,7 +396,7 @@ const ChatRow = memo(function ChatRow({
         <Avatar
           uri={chat.partner.avatarUrl}
           name={chat.partner.name}
-          size={56}
+          size={AVATAR_SIZE}
           hasStatus={!isBlocked && chat.partner.hasStatus}
           online={!isBlocked && chat.partner.onlineNow}
         />
@@ -401,25 +408,27 @@ const ChatRow = memo(function ChatRow({
         delayLongPress={320}
         style={styles.rowContent}
       >
-        <View style={styles.rowText}>
-          <View style={styles.rowTop}>
-            <ThemedText style={styles.rowName} numberOfLines={1}>
-              {chat.partner.name}
-            </ThemedText>
-            {isPinned ? (
-              <Ionicons name="pin" size={14} color={c.textMuted} />
-            ) : null}
-            {isBlocked ? (
-              <Ionicons name="ban-outline" size={14} color={c.danger} />
-            ) : null}
-            <ThemedText
-              style={[styles.rowTime, { color: unread ? c.tint : c.textMuted }]}
-            >
-              {ts}
-            </ThemedText>
-          </View>
+        <View style={styles.rowTop}>
+          <ThemedText variant="headline" style={styles.rowName} numberOfLines={1}>
+            {chat.partner.name}
+          </ThemedText>
+          {isPinned ? (
+            <Ionicons name="pin" size={12} color={c.textSubtle} />
+          ) : null}
+          {isBlocked ? (
+            <Ionicons name="ban-outline" size={13} color={c.textSubtle} />
+          ) : null}
+          <ThemedText
+            variant="subheadline"
+            style={[styles.rowTime, { color: unread ? c.tint : c.textMuted }]}
+          >
+            {ts}
+          </ThemedText>
+          <Ionicons name="chevron-forward" size={14} color={c.textSubtle} />
+        </View>
 
-          <View style={styles.rowBottom}>
+        <View style={styles.rowBottom}>
+          <View style={styles.previewWrap}>
             {tick && !chat.partnerTyping ? (
               <Ionicons
                 name={
@@ -436,42 +445,42 @@ const ChatRow = memo(function ChatRow({
                   tick === 'failed'
                     ? c.danger
                     : tick === 'seen'
-                      ? '#3B82F6'
+                      ? SEEN_BLUE
                       : c.textMuted
                 }
+                style={styles.previewGlyph}
+              />
+            ) : null}
+            {previewIcon && !isBlocked && !showTyping ? (
+              <Ionicons
+                name={previewIcon}
+                size={14}
+                color={previewColor}
+                style={styles.previewGlyph}
               />
             ) : null}
             <ThemedText
-              numberOfLines={1}
+              variant="subheadline"
+              numberOfLines={2}
               style={[
                 styles.rowPreview,
                 {
-                  color: chat.partnerTyping && !isBlocked
-                    ? c.tint
-                    : unread
-                      ? c.text
-                      : c.textMuted,
+                  color: previewColor,
                   fontWeight: unread ? '600' : '400',
                 },
               ]}
             >
-              {isBlocked
-                ? 'Blocked'
-                : chat.partnerTyping
-                  ? 'typing…'
-                  : preview}
+              {isBlocked ? 'Blocked' : showTyping ? 'typing…' : preview}
             </ThemedText>
-            {unread ? (
-              <View style={[styles.unreadBadge, { backgroundColor: c.tint }]}>
-                <ThemedText style={styles.unreadBadgeText}>
-                  {chat.unreadCount > 99 ? '99+' : chat.unreadCount}
-                </ThemedText>
-              </View>
-            ) : null}
           </View>
+          {unread ? (
+            <View style={[styles.unreadBadge, { backgroundColor: c.tint }]}>
+              <ThemedText variant="caption1" style={styles.unreadBadgeText}>
+                {chat.unreadCount > 99 ? '99+' : chat.unreadCount}
+              </ThemedText>
+            </View>
+          ) : null}
         </View>
-
-        <Ionicons name="chevron-forward" size={18} color={c.textSubtle} />
       </SwipeSafePressable>
     </Animated.View>
   );
@@ -508,26 +517,6 @@ export function timeAgo(iso: string): string {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   fill: { flex: 1 },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    flex: 1,
-    minWidth: 0,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  pill: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 2,
-    borderRadius: Radii.pill,
-  },
-  pillText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
   storyBtn: {
     width: 38,
     height: 38,
@@ -545,14 +534,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 2,
   },
+  // iOS search field: filled, 10pt corners, 36pt tall, no border.
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    gap: 6,
+    height: 36,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radii.md,
   },
   searchBoxInList: {
     marginHorizontal: Spacing.lg,
@@ -561,16 +550,17 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    paddingVertical: 2,
+    ...Type.body,
+    paddingVertical: 0,
   },
   searchEmpty: {
     alignItems: 'center',
-    paddingVertical: Spacing.xl * 2,
-    gap: 6,
+    paddingVertical: Spacing['3xl'],
+    paddingHorizontal: Spacing.xl,
+    gap: Spacing.xs,
   },
-  searchEmptyTitle: { fontSize: 15, fontWeight: '700', marginTop: 4 },
-  searchEmptySub: { fontSize: 13 },
+  searchEmptyTitle: { marginTop: Spacing.sm, textAlign: 'center' },
+  searchEmptySub: { textAlign: 'center' },
 
   // Full empty state (zero chats at all) — sits below the header so the
   // status uploader stays accessible.
@@ -582,21 +572,16 @@ const styles = StyleSheet.create({
     minHeight: 360,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: Spacing.xl,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing['2xl'],
+    paddingBottom: Spacing['3xl'],
   },
   emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginBottom: Spacing.sm,
   },
-  emptyTitle: { fontSize: 18, fontWeight: '700' },
-  emptySub: { fontSize: 14, textAlign: 'center', maxWidth: 280, lineHeight: 20 },
+  emptyTitle: { textAlign: 'center' },
+  emptySub: { textAlign: 'center', maxWidth: 300 },
   listContent: {
-    paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing.xl,
     flexGrow: 1,
   },
@@ -610,55 +595,55 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Spacing.sm,
+    paddingLeft: Spacing.lg,
   },
-  // Dedicated tap target around the avatar. We use vertical padding
-  // (no horizontal) so the avatar still aligns with the content
-  // column to its right.
+  // Dedicated tap target around the avatar.
   avatarHit: {
-    paddingVertical: Spacing.md,
-    paddingRight: Spacing.md,
+    paddingVertical: 10,
+    paddingRight: AVATAR_GAP,
   },
-  // Everything to the right of the avatar — name, preview, chevron.
-  // This is the "open chat" tap target.
+  // Everything to the right of the avatar — name, preview, time. This
+  // is the "open chat" tap target.
   rowContent: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
-    borderRadius: Radii.lg,
-  },
-  rowText: {
-    flex: 1,
-    gap: 4,
+    minHeight: AVATAR_SIZE + 20,
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: 10,
+    paddingRight: Spacing.lg,
   },
   rowTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: Spacing.xs,
   },
   rowName: {
     flex: 1,
-    fontSize: 16,
-    fontWeight: '600',
   },
   rowTime: {
-    fontSize: 12,
+    marginLeft: Spacing.xs,
   },
   rowBottom: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: Spacing.sm,
+  },
+  previewWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  previewGlyph: {
+    marginTop: 3,
+    marginRight: 3,
   },
   rowPreview: {
     flex: 1,
-    fontSize: 14,
   },
   unreadBadge: {
     minWidth: 20,
     height: 20,
+    marginTop: 1,
     borderRadius: 10,
     paddingHorizontal: 6,
     alignItems: 'center',
@@ -666,7 +651,7 @@ const styles = StyleSheet.create({
   },
   unreadBadgeText: {
     color: '#fff',
-    fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
+    lineHeight: 15,
   },
 });
