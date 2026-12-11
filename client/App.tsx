@@ -13,6 +13,7 @@ import { PushBootstrap } from '@/components/push-bootstrap';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useDismissKeyboardOnBackground } from '@/hooks/use-dismiss-keyboard-on-background';
+import { startAnalytics } from '@/lib/analytics';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { ChatsProvider } from '@/lib/chats-context';
 import { NotificationsProvider } from '@/lib/notifications-context';
@@ -27,6 +28,8 @@ import { RootNavigator } from '@/navigation/RootNavigator';
 
 // Log context for the whole app session (see lib/logger).
 setLogContext({ session_id: newRequestId(), app_id: `swing-${Platform.OS}` });
+// Product analytics: install id, app_installed / app_opened, batching.
+void startAnalytics();
 
 const AUTH_ROUTES = new Set(['Splash', 'Signup', 'Signin', 'ProfileSetup']);
 

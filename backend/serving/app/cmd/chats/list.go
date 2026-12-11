@@ -24,6 +24,10 @@ func (s *Service) List(ctx context.Context, accountID stdid.UUID) ([]ChatSummary
 			c.id, c.created_at, c.plane_id, c.next_seq,
 			p.account_id, p.name, p.username, p.avatar_url, p.city, p.country,
 			ps.last_active_at,
+			EXISTS (
+				SELECT 1 FROM status_items si
+				WHERE si.account_id = p.account_id AND si.expires_at > NOW()
+			) AS partner_has_status,
 			COALESCE(unread.n, 0)::int AS unread,
 			cus.pinned_at,
 			EXISTS (
@@ -76,6 +80,7 @@ func (s *Service) List(ctx context.Context, accountID stdid.UUID) ([]ChatSummary
 		var planeID sql.NullString
 		var name, username, avatar, city, country sql.NullString
 		var lastActive sql.NullTime
+		var partnerHasStatus bool
 		var pinnedAt sql.NullTime
 		var lmID sql.NullString
 		var lmSeq sql.NullInt64
@@ -94,7 +99,7 @@ func (s *Service) List(ctx context.Context, accountID stdid.UUID) ([]ChatSummary
 		if err := rows.Scan(
 			&sum.ID, &sum.CreatedAt, &planeID, &sum.NextSeq,
 			&sum.Partner.ID, &name, &username, &avatar, &city, &country,
-			&lastActive,
+			&lastActive, &partnerHasStatus,
 			&sum.UnreadCount,
 			&pinnedAt, &sum.BlockedByMe,
 			&lmID, &lmSeq, &lmClient, &lmSender, &lmType, &lmBody, &lmMedia,
@@ -117,8 +122,12 @@ func (s *Service) List(ctx context.Context, accountID stdid.UUID) ([]ChatSummary
 			t := lastActive.Time
 			sum.Partner.LastActiveAt = &t
 		}
-		if s.hub != nil && !sum.BlockedByMe && !s.HasBlocked(ctx, sum.Partner.ID, accountID) {
-			sum.Partner.Online = s.hub.IsForeground(sum.Partner.ID)
+		if !sum.BlockedByMe && !s.HasBlocked(ctx, sum.Partner.ID, accountID) {
+			// Stories are visible to friends only; chat partners are friends.
+			sum.Partner.HasStatus = partnerHasStatus
+			if s.hub != nil {
+				sum.Partner.Online = s.hub.IsForeground(sum.Partner.ID)
+			}
 		}
 		if pinnedAt.Valid {
 			t := pinnedAt.Time

@@ -85,7 +85,7 @@ func (s *Service) Register(ctx context.Context, email, password string) (AuthRes
 	if err := tx.Commit(); err != nil {
 		return AuthResponse{}, err
 	}
-	return s.issueSession(ctx, accountID)
+	return withOutcome("created", s.issueSession, ctx, accountID)
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (AuthResponse, error) {
@@ -110,7 +110,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (AuthRespon
 	if stdpasswd.NeedsRehash(passwordHash.String) {
 		s.upgradePasswordHash(ctx, accountID, passwordHash.String, password)
 	}
-	return s.issueSession(ctx, accountID)
+	return withOutcome("login", s.issueSession, ctx, accountID)
 }
 
 // upgradePasswordHash transparently replaces a legacy (or low-cost) hash
@@ -143,7 +143,7 @@ func (s *Service) LoginGoogle(ctx context.Context, idToken string) (AuthResponse
 		SELECT id FROM accounts WHERE google_sub = $1
 	`, info.Sub).Scan(&accountID)
 	if err == nil {
-		return s.issueSession(ctx, accountID)
+		return withOutcome("login", s.issueSession, ctx, accountID)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return AuthResponse{}, err
@@ -176,7 +176,7 @@ func (s *Service) LoginGoogle(ctx context.Context, idToken string) (AuthResponse
 		SELECT id FROM linked
 	`, info.Email, info.Sub).Scan(&accountID)
 	if err == nil {
-		return s.issueSession(ctx, accountID)
+		return withOutcome("linked", s.issueSession, ctx, accountID)
 	}
 	if pg.IsUniqueViolation(err) {
 		return AuthResponse{}, ErrEmailInUse
@@ -215,7 +215,7 @@ func (s *Service) LoginGoogle(ctx context.Context, idToken string) (AuthResponse
 	if err := tx.Commit(); err != nil {
 		return AuthResponse{}, err
 	}
-	return s.issueSession(ctx, accountID)
+	return withOutcome("created", s.issueSession, ctx, accountID)
 }
 
 // refreshGrace lets a just-rotated refresh token be presented again for a
@@ -445,7 +445,13 @@ func (s *Service) UpdateProfile(ctx context.Context, accountID stdid.UUID, patch
 }
 
 func (s *Service) DeleteAccount(ctx context.Context, accountID stdid.UUID) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = $1`, accountID)
+	// Keep product analytics, but cut the link to the person: their events
+	// become anonymous (same statement, so it can't be half-done).
+	res, err := s.db.ExecContext(ctx, `
+		WITH anon AS (
+			UPDATE analytics_events SET user_id = NULL WHERE user_id = $1
+		)
+		DELETE FROM accounts WHERE id = $1`, accountID)
 	if err != nil {
 		return err
 	}
@@ -459,6 +465,19 @@ func (s *Service) DeleteAccount(ctx context.Context, accountID stdid.UUID) error
 // SetProfileComplete kept for backward-compatible thin PATCH calls.
 func (s *Service) SetProfileComplete(ctx context.Context, accountID stdid.UUID, complete bool) (MeUser, error) {
 	return s.UpdateProfile(ctx, accountID, ProfilePatch{ProfileComplete: &complete})
+}
+
+// withOutcome issues a session and tags it with how the user got in
+// (for analytics; never sent to clients).
+func withOutcome(
+	outcome string,
+	issue func(context.Context, stdid.UUID) (AuthResponse, error),
+	ctx context.Context,
+	accountID stdid.UUID,
+) (AuthResponse, error) {
+	resp, err := issue(ctx, accountID)
+	resp.Outcome = outcome
+	return resp, err
 }
 
 func (s *Service) issueSession(ctx context.Context, accountID stdid.UUID) (AuthResponse, error) {

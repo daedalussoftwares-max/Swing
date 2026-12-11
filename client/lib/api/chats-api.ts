@@ -9,6 +9,8 @@ export type ApiChatPartner = {
   lastActiveAt?: string;
   /** Live WebSocket presence at the time of the list call. */
   online?: boolean;
+  /** Partner has a live status (story) the viewer can open. */
+  hasStatus?: boolean;
 };
 
 export type ApiChatMedia = {

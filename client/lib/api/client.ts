@@ -2,6 +2,7 @@
  * HTTP client for the Swing Go API.
  */
 
+import { analyticsHeaders } from '@/lib/analytics';
 import { logFailure } from '@/lib/debug-logger';
 import { getLogger } from '@/lib/logger';
 import { API_URL } from '@/lib/env';
@@ -45,6 +46,10 @@ export async function apiFetch<T>(
 
   const requestId = newRequestId();
   headers.set('X-Request-Id', requestId);
+  // Install / session / device context for server-side analytics events.
+  for (const [k, v] of Object.entries(analyticsHeaders())) {
+    if (!headers.has(k)) headers.set(k, v);
+  }
 
   const startedAt = Date.now();
   let res: Response;

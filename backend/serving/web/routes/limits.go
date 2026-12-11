@@ -10,6 +10,7 @@ import (
 	"serving/app/cmd/common"
 	"serving/app/pkg/httpx"
 	"serving/app/pkg/ratelimit"
+	"serving/app/pkg/securitylog"
 	"serving/config"
 )
 
@@ -83,6 +84,12 @@ var rateLimitRules = []limitRule{
 		lim:   ratelimit.New(ratelimit.Config{Rate: 10, Per: time.Hour, Burst: 5}),
 	},
 	{
+		name:  "events",
+		match: func(r *http.Request) bool { return isPost(r) && r.URL.Path == "/v1/events" },
+		lim:   ratelimit.New(ratelimit.Config{Rate: 30, Per: time.Minute, Burst: 10}),
+		byIP:  true,
+	},
+	{
 		name:  "upload_url",
 		match: func(r *http.Request) bool { return isPost(r) && strings.HasSuffix(r.URL.Path, "/upload-url") },
 		lim:   ratelimit.New(ratelimit.Config{Rate: 30, Per: time.Minute, Burst: 10}),
@@ -113,6 +120,7 @@ func rateLimit(next http.Handler) http.Handler {
 					secs = 1
 				}
 				w.Header().Set("Retry-After", strconv.Itoa(secs))
+				securitylog.Log(r, "rate_limited", "rule", rule.name, "path", r.URL.Path)
 				httpx.Error(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests. Please wait a moment and try again.")
 				return
 			}

@@ -11,6 +11,7 @@ import (
 	"serving/app/cmd/notifications"
 	"serving/app/cmd/planes"
 	"serving/app/cmd/status"
+	"serving/app/pkg/analytics"
 	"serving/app/pkg/background"
 	"serving/app/pkg/logx"
 	"serving/app/pkg/r2storage"
@@ -77,6 +78,7 @@ func Shutdown(timeout time.Duration) {
 	} else {
 		logx.Info("shutdown: background jobs drained")
 	}
+	analytics.Stop(ctx) // flush buffered events before the pool closes
 	if DB != nil {
 		if err := DB.Close(); err != nil {
 			logx.Error("shutdown: close database", err)

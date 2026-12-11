@@ -5,8 +5,11 @@ import (
 	"errors"
 	"net/http"
 
+	"lib/stdid"
+
 	"serving/app/cmd/common"
 	"serving/app/cmd/status"
+	"serving/app/pkg/background"
 	"serving/app/pkg/httpx"
 	"serving/app/pkg/r2storage"
 	"serving/web/middlewares/bearer"
@@ -154,7 +157,22 @@ func CreateStatus(w http.ResponseWriter, r *http.Request) {
 			item.ViewURL = url
 		}
 	}
+	notifyStatusChanged(accountID)
 	httpx.JSON(w, http.StatusCreated, map[string]any{"item": item})
+}
+
+// notifyStatusChanged updates friends' story rings off the request path.
+func notifyStatusChanged(accountID stdid.UUID) {
+	if common.Chats == nil || common.Status == nil {
+		return
+	}
+	background.Submit("status.notify", func(ctx context.Context) {
+		items, err := common.Status.ListMine(ctx, accountID)
+		if err != nil {
+			return
+		}
+		common.Chats.NotifyStatusChanged(ctx, accountID, len(items) > 0)
+	})
 }
 
 func DeleteStatus(w http.ResponseWriter, r *http.Request) {
@@ -176,5 +194,6 @@ func DeleteStatus(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, r, "status.delete", err)
 		return
 	}
+	notifyStatusChanged(accountID)
 	w.WriteHeader(http.StatusNoContent)
 }

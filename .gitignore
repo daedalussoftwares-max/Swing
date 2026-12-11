@@ -77,3 +77,6 @@ LATER.md
 *.keystore
 !client/android/app/debug.keystore
 keystore.properties
+
+# Server audit logs (security-audit.log + rotated .1 … .5)
+**/logs/

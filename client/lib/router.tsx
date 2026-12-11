@@ -173,11 +173,17 @@ type LinkProps = {
   replace?: boolean;
   asChild?: boolean;
   children: ReactNode;
+  /** Runs before navigating (e.g. analytics). */
+  onPress?: () => void;
 };
 
-export function Link({ href, replace, asChild, children }: LinkProps) {
+export function Link({ href, replace, asChild, children, onPress: before }: LinkProps) {
   const router = useRouter();
-  const onPress = () => (replace ? router.replace(href) : router.push(href));
+  const onPress = () => {
+    before?.();
+    if (replace) router.replace(href);
+    else router.push(href);
+  };
 
   if (asChild && React.isValidElement<PressableProps>(children)) {
     return React.cloneElement(children, { onPress });

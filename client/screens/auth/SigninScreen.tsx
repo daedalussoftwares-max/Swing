@@ -8,8 +8,9 @@
 import { Ionicons } from '@/lib/native/vector-icons';
 import * as Haptics from '@/lib/native/haptics';
 import { Image } from '@/lib/native/image';
-import { Link, useRouter } from '@/lib/router';
-import { useState } from 'react';
+import { screen, track, trackAuthFailure } from '@/lib/analytics';
+import { Link, useFocusEffect, useRouter } from '@/lib/router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -51,10 +52,17 @@ export default function SigninScreen() {
   const [debugErr, setDebugErr] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useFocusEffect(
+    useCallback(() => {
+      screen('login');
+    }, []),
+  );
+
   const handleSubmit = async () => {
     setError(null);
     setDebugErr(null);
     setSubmitting(true);
+    track('login_started', { method: 'email' });
     try {
       const user = await signInWithEmail(email, password);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -62,6 +70,7 @@ export default function SigninScreen() {
         user.profileComplete ? '/(tabs)' : '/(auth)/profile-setup',
       );
     } catch (e) {
+      trackAuthFailure('login', 'email', e);
       setDebugErr(e);
       setError(humanizeAuthError(e, 'Login failed.'));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -74,10 +83,12 @@ export default function SigninScreen() {
     setError(null);
     setDebugErr(null);
     if (google.setupError) {
+      track('login_failed', { method: 'google', reason: 'GOOGLE_SETUP' });
       setError(google.setupError);
       return;
     }
     setSubmitting(true);
+    track('login_started', { method: 'google' });
     try {
       const idToken = await google.signIn();
       const user = await signInWithGoogle(idToken);
@@ -85,7 +96,11 @@ export default function SigninScreen() {
         user.profileComplete ? '/(tabs)' : '/(auth)/profile-setup',
       );
     } catch (e) {
-      if (isGoogleSignInCancelled(e)) return;
+      if (isGoogleSignInCancelled(e)) {
+        track('google_sheet_dismissed', { screen: 'login' });
+        return;
+      }
+      trackAuthFailure('login', 'google', e);
       setDebugErr(e);
       setError(humanizeGoogleError(e, humanizeAuthError(e, 'Could not sign in.')));
     } finally {
@@ -226,7 +241,12 @@ export default function SigninScreen() {
               <ThemedText style={[styles.footerText, { color: c.textMuted }]}>
                 New to Swing?{' '}
               </ThemedText>
-              <Link href="/(auth)/signup" replace asChild>
+              <Link
+                href="/(auth)/signup"
+                replace
+                asChild
+                onPress={() => track('switched_to_signup')}
+              >
                 <Pressable hitSlop={6}>
                   <ThemedText style={[styles.footerLink, { color: c.tint }]}>
                     Create an account

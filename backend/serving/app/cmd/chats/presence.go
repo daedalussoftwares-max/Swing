@@ -45,6 +45,22 @@ func (s *Service) broadcastPresence(ctx context.Context, accountID stdid.UUID, a
 	}
 }
 
+// NotifyStatusChanged tells the user's friends (no blocks either way) whether
+// they now have a live status, so the story ring updates without a refresh.
+func (s *Service) NotifyStatusChanged(ctx context.Context, accountID stdid.UUID, hasStatus bool) {
+	if s.hub == nil {
+		return
+	}
+	friends, err := s.friendIDs(ctx, accountID)
+	if err != nil {
+		return
+	}
+	payload := map[string]any{"userId": accountID.String(), "hasStatus": hasStatus}
+	for _, fid := range friends {
+		s.hub.BroadcastToUser(fid, "status.updated", payload)
+	}
+}
+
 func (s *Service) friendIDs(ctx context.Context, accountID stdid.UUID) ([]stdid.UUID, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT f.friend_id FROM (

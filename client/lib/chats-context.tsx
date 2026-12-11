@@ -508,6 +508,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
               city: s.partner.city,
               country: s.partner.country,
               onlineNow: partnerOnline(s) && !s.blockedByMe,
+              hasStatus: !!s.partner.hasStatus && !s.blockedByMe,
             },
             messages,
             unreadCount: viewing ? 0 : s.unreadCount,
@@ -967,6 +968,22 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
             : { ...chat, partnerTyping: t.isTyping },
         );
         if (t.isTyping) clearTypingLater(t.chatId);
+        return;
+      }
+
+      if (type === 'status.updated') {
+        const st = data as { userId?: string; hasStatus?: boolean };
+        if (!st.userId) return;
+        const has = !!st.hasStatus;
+        setChats((prev) => {
+          let changed = false;
+          const next = prev.map((chat) => {
+            if (chat.partner.id !== st.userId || !!chat.partner.hasStatus === has) return chat;
+            changed = true;
+            return { ...chat, partner: { ...chat.partner, hasStatus: has } };
+          });
+          return changed ? next : prev;
+        });
         return;
       }
 

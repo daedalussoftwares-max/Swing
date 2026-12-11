@@ -20,8 +20,9 @@
 import { Ionicons } from '@/lib/native/vector-icons';
 import * as Haptics from '@/lib/native/haptics';
 import { Image } from '@/lib/native/image';
-import { Link, useRouter } from '@/lib/router';
-import { useState } from 'react';
+import { screen, track, trackAuthFailure } from '@/lib/analytics';
+import { Link, useFocusEffect, useRouter } from '@/lib/router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -62,15 +63,23 @@ export default function SignupScreen() {
   const [debugErr, setDebugErr] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useFocusEffect(
+    useCallback(() => {
+      screen('signup');
+    }, []),
+  );
+
   const handleSubmit = async () => {
     setError(null);
     setDebugErr(null);
     setSubmitting(true);
+    track('signup_started', { method: 'email' });
     try {
       await signUpWithEmail(email, password);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace('/(auth)/profile-setup');
     } catch (e) {
+      trackAuthFailure('signup', 'email', e);
       setDebugErr(e);
       setError(humanizeAuthError(e, 'Something went wrong. Try again.'));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -83,10 +92,12 @@ export default function SignupScreen() {
     setError(null);
     setDebugErr(null);
     if (google.setupError) {
+      track('signup_failed', { method: 'google', reason: 'GOOGLE_SETUP' });
       setError(google.setupError);
       return;
     }
     setSubmitting(true);
+    track('signup_started', { method: 'google' });
     try {
       const idToken = await google.signIn();
       const user = await signInWithGoogle(idToken);
@@ -95,7 +106,11 @@ export default function SignupScreen() {
         user.profileComplete ? '/(tabs)' : '/(auth)/profile-setup',
       );
     } catch (e) {
-      if (isGoogleSignInCancelled(e)) return;
+      if (isGoogleSignInCancelled(e)) {
+        track('google_sheet_dismissed', { screen: 'signup' });
+        return;
+      }
+      trackAuthFailure('signup', 'google', e);
       setDebugErr(e);
       setError(
         humanizeGoogleError(e, humanizeAuthError(e, 'Could not sign in with Google.')),
@@ -245,7 +260,12 @@ export default function SignupScreen() {
               <ThemedText style={[styles.footerText, { color: c.textMuted }]}>
                 Already have an account?{' '}
               </ThemedText>
-              <Link href="/(auth)/signin" replace asChild>
+              <Link
+                href="/(auth)/signin"
+                replace
+                asChild
+                onPress={() => track('switched_to_login')}
+              >
                 <Pressable hitSlop={6}>
                   <ThemedText style={[styles.footerLink, { color: c.tint }]}>
                     Log in

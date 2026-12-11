@@ -22,6 +22,9 @@ func newAPIHandler() http.Handler {
 	mux.HandleFunc("POST /v1/auth/refresh", controllers.Refresh)
 	mux.HandleFunc("POST /v1/auth/logout", controllers.Logout)
 
+	// Analytics (works signed out too; see controllers.IngestEvents).
+	mux.HandleFunc("POST /v1/events", controllers.IngestEvents)
+
 	mux.HandleFunc("GET /v1/usernames/{username}/available", controllers.UsernameAvailable)
 
 	mux.Handle("GET /v1/me", bearer.WithBearerAuth()(http.HandlerFunc(controllers.Me)))

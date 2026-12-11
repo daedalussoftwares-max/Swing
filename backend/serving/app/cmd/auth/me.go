@@ -33,6 +33,9 @@ type AuthResponse struct {
 	User         MeUser `json:"user"`
 	AccessToken  string `json:"accessToken"`
 	RefreshToken string `json:"refreshToken"`
+	// Outcome (not sent to clients): "created", "login" or "linked" (Google
+	// sign-in attached to an existing email account) — for analytics.
+	Outcome string `json:"-"`
 }
 
 type ProfilePatch struct {

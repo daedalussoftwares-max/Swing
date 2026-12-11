@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"fmt"
+	"serving/app/pkg/analytics"
 	"serving/app/pkg/logx"
 	"strings"
 
@@ -26,6 +27,7 @@ func RunStartupTasks() error {
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
+	analytics.Start(db.SQL())
 	tokens := auth.NewTokenService(
 		config.GetJWTSecret(),
 		config.GetAccessTokenTTL(),

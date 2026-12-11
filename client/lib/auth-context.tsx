@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { z } from 'zod';
 
+import { flush as flushAnalytics, track } from '@/lib/analytics';
 import { ApiError } from '@/lib/api/client';
 import * as authApi from '@/lib/api/auth-api';
 import type { AuthUser, ProfilePatchBody } from '@/lib/api/auth-types';
@@ -164,6 +165,13 @@ async function fetchMe(): Promise<AuthUser | null> {
   }
 }
 
+/** Every way a session ends, so unexpected sign-outs show up in analytics. */
+function trackLogout(reason: 'user_tapped' | 'session_expired' | 'account_deleted') {
+  track('logged_out', { reason });
+  // Send now, while the access token (if any) still attributes the event.
+  void flushAnalytics();
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -176,6 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onSessionExpired(() => {
+        trackLogout('session_expired');
         void clearCachedUser();
         setState({ status: 'signed-out', user: null });
       }),
@@ -200,8 +209,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const session = await refreshSession();
         if (cancelled) return;
         if (session) {
+          track('session_restored', { profile_complete: session.user.profileComplete });
           setState({ status: 'signed-in', user: session.user });
         } else {
+          trackLogout('session_expired');
           await clearCachedUser();
           setState({ status: 'signed-out', user: null });
         }
@@ -302,6 +313,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    trackLogout('user_tapped');
     await clearCachedUser();
     await unregisterPushToken(); // before tokens are cleared
     const { refreshToken } = await readTokens();
@@ -344,6 +356,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const user = await fetchMe();
       if (!user) {
+        trackLogout('session_expired');
         setState({ status: 'signed-out', user: null });
         return null;
       }
@@ -371,6 +384,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         /* account already gone */
       }
     }
+    trackLogout('account_deleted');
     await clearTokens();
     setState({ status: 'signed-out', user: null });
   }, []);

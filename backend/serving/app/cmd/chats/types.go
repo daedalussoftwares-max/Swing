@@ -26,6 +26,8 @@ type PartnerPreview struct {
 	Country      string     `json:"country,omitempty"`
 	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
 	Online       bool       `json:"online"`
+	// HasStatus: the partner has a live (unexpired) status the viewer may see.
+	HasStatus bool `json:"hasStatus"`
 }
 
 type MediaMeta struct {
