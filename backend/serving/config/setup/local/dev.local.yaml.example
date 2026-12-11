@@ -22,8 +22,24 @@ r2:
   account_id: "YOUR_CLOUDFLARE_ACCOUNT_ID"
   access_key_id: "YOUR_R2_ACCESS_KEY_ID"
   secret_access_key: "YOUR_R2_SECRET_ACCESS_KEY"
-  bucket: "swing-media"
+  bucket: "swing-media"            # PUBLIC bucket: profile photos only
   public_base_url: "https://pub-xxxxxxxx.r2.dev"
+  private_bucket: "swing-private"  # NO public access: chat media + stories
+
+# Email (password reset codes) via Brevo SMTP — see /docs/EMAIL-SETUP.md.
+# Without it, dev prints the reset code in the server log.
+# mail:
+#   smtp_host: "smtp-relay.brevo.com"
+#   smtp_port: "587"
+#   smtp_username: "YOUR_BREVO_SMTP_LOGIN"   # e.g. 8a1b2c001@smtp-brevo.com
+#   smtp_password: "YOUR_BREVO_SMTP_KEY"
+#   from: "Swing <no-reply@yourdomain.com>"   # must be a verified sender in Brevo
+
+# Moderation — these accounts get a push for every new report
+# (they must be signed in to Swing on a phone). See /docs/MODERATION.md.
+# moderation:
+#   admin_emails:
+#     - "you@example.com"
 
 # Push notifications via Firebase Cloud Messaging (see /docs/PUSH-SETUP.md).
 # Leave empty to disable push. Env override: FCM_SERVICE_ACCOUNT_FILE.

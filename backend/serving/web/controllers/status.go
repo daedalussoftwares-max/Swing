@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"lib/stdid"
 
@@ -137,6 +138,17 @@ func CreateStatus(w http.ResponseWriter, r *http.Request) {
 	if err := httpx.DecodeJSONLenient(r, &body); err != nil {
 		httpx.Error(w, r, http.StatusBadRequest, "INVALID_BODY", "Invalid request body.")
 		return
+	}
+	// Own uploads only (Create re-checks); strip location before friends see it.
+	if key := strings.TrimSpace(body.MediaKey); strings.HasPrefix(key, "status/"+accountID.String()+"/") {
+		if code, msg := sanitizeUploadedImage(r.Context(), key); code != 0 {
+			if code >= http.StatusInternalServerError {
+				writeServiceError(w, r, "status.create.sanitize", errors.New(msg))
+				return
+			}
+			httpx.Error(w, r, code, "INVALID_INPUT", msg)
+			return
+		}
 	}
 	item, err := common.Status.Create(r.Context(), accountID, status.CreateInput{
 		MediaKey:    body.MediaKey,

@@ -21,6 +21,8 @@ func newAPIHandler() http.Handler {
 	mux.HandleFunc("POST /v1/auth/google", controllers.LoginGoogle)
 	mux.HandleFunc("POST /v1/auth/refresh", controllers.Refresh)
 	mux.HandleFunc("POST /v1/auth/logout", controllers.Logout)
+	mux.HandleFunc("POST /v1/auth/password/forgot", controllers.ForgotPassword)
+	mux.HandleFunc("POST /v1/auth/password/reset", controllers.ResetPassword)
 
 	// Analytics (works signed out too; see controllers.IngestEvents).
 	mux.HandleFunc("POST /v1/events", controllers.IngestEvents)

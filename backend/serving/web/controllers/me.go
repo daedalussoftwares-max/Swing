@@ -50,13 +50,24 @@ func PatchMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.AvatarURL != nil && common.R2 != nil {
-		if err := r2storage.ValidateAvatarURL(*body.AvatarURL, common.R2.PublicBaseURL()); err != nil {
+		if err := r2storage.ValidateAvatarURL(*body.AvatarURL, common.R2.PublicBaseURL(), accountID); err != nil {
 			if errors.Is(err, r2storage.ErrInvalidAvatarURL) {
 				httpx.Error(w, r, http.StatusBadRequest, "INVALID_INPUT", "Invalid avatar URL.")
 				return
 			}
 			writeServiceError(w, r, "auth.patch_me.avatar", err)
 			return
+		}
+		// Profile photos are public: strip location/camera data first.
+		if key := common.R2.AvatarKeyFromURL(*body.AvatarURL); key != "" {
+			if code, msg := sanitizeUploadedImage(r.Context(), key); code != 0 {
+				if code >= http.StatusInternalServerError {
+					writeServiceError(w, r, "auth.patch_me.avatar_sanitize", errors.New(msg))
+					return
+				}
+				httpx.Error(w, r, code, "INVALID_INPUT", msg)
+				return
+			}
 		}
 	}
 

@@ -118,7 +118,7 @@ func SendChatMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, http.StatusBadRequest, "INVALID_INPUT", msg)
 		return
 	}
-	if status, msg := verifyUploadedMedia(r.Context(), &body); status != 0 {
+	if status, msg := verifyUploadedMedia(r.Context(), accountID, chatID, &body); status != 0 {
 		if status >= http.StatusInternalServerError {
 			writeChatServiceError(w, r, "chats.send.head_media", errors.New(msg))
 			return
@@ -470,8 +470,10 @@ func maxUploadBytes(msgType string) int64 {
 
 // verifyUploadedMedia HEADs the referenced R2 object (only when R2 is
 // configured) and rejects missing or oversized uploads. On success the
-// declared size is replaced with the real one. Returns (0, "") when OK.
-func verifyUploadedMedia(ctx context.Context, b *sendMessageBody) (int, string) {
+// declared size is replaced with the real one. Photos the sender uploaded
+// into this chat are then stripped of location/camera metadata before the
+// message exists. Returns (0, "") when OK.
+func verifyUploadedMedia(ctx context.Context, accountID, chatID stdid.UUID, b *sendMessageBody) (int, string) {
 	if common.R2 == nil || b.Media == nil {
 		return 0, ""
 	}
@@ -492,6 +494,21 @@ func verifyUploadedMedia(ctx context.Context, b *sendMessageBody) (int, string) 
 		return http.StatusBadRequest, "File is too large."
 	}
 	b.Media.Size = info.Size
+
+	msgType := strings.TrimSpace(b.Type)
+	if msgType != chats.TypeImage && msgType != chats.TypeSticker {
+		return 0, ""
+	}
+	// Only the sender's own uploads in this chat; chats.Send rejects others.
+	prefix := r2storage.ChatKeyPrefix(accountID, chatID.String())
+	for _, k := range []string{key, strings.TrimSpace(b.Media.ThumbKey)} {
+		if k == "" || !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		if status, msg := sanitizeUploadedImage(ctx, k); status != 0 {
+			return status, msg
+		}
+	}
 	return 0, ""
 }
 

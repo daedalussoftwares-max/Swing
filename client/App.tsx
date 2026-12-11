@@ -31,7 +31,7 @@ setLogContext({ session_id: newRequestId(), app_id: `swing-${Platform.OS}` });
 // Product analytics: install id, app_installed / app_opened, batching.
 void startAnalytics();
 
-const AUTH_ROUTES = new Set(['Splash', 'Signup', 'Signin', 'ProfileSetup']);
+const AUTH_ROUTES = new Set(['Splash', 'Signup', 'Signin', 'ForgotPassword', 'ProfileSetup']);
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { status, user } = useAuth();

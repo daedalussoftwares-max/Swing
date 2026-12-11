@@ -101,6 +101,27 @@ func applyEnvOverrides(cfg *Configuration) {
 	if v := os.Getenv(envR2PublicBaseURL); v != "" {
 		cfg.R2.PublicBaseURL = v
 	}
+	if v := os.Getenv(envR2PrivateBucket); v != "" {
+		cfg.R2.PrivateBucket = v
+	}
+	if v := os.Getenv(envSMTPHost); v != "" {
+		cfg.Mail.SMTPHost = v
+	}
+	if v := os.Getenv(envSMTPPort); v != "" {
+		cfg.Mail.SMTPPort = v
+	}
+	if v := os.Getenv(envSMTPUsername); v != "" {
+		cfg.Mail.SMTPUsername = v
+	}
+	if v := os.Getenv(envSMTPPassword); v != "" {
+		cfg.Mail.SMTPPassword = v
+	}
+	if v := os.Getenv(envMailFrom); v != "" {
+		cfg.Mail.From = v
+	}
+	if v := os.Getenv(envAdminEmails); v != "" {
+		cfg.Moderation.AdminEmails = strings.Split(v, ",")
+	}
 	if v, ok := os.LookupEnv(envDebugHTTP); ok {
 		cfg.Logging.DebugHTTP = parseTruthy(v)
 	}
@@ -166,6 +187,15 @@ func mergeConfiguration(base, overlay *Configuration) {
 	}
 	if overlay.R2.PublicBaseURL != "" {
 		base.R2.PublicBaseURL = overlay.R2.PublicBaseURL
+	}
+	if overlay.R2.PrivateBucket != "" {
+		base.R2.PrivateBucket = overlay.R2.PrivateBucket
+	}
+	if overlay.Mail.SMTPHost != "" {
+		base.Mail = overlay.Mail
+	}
+	if len(overlay.Moderation.AdminEmails) > 0 {
+		base.Moderation.AdminEmails = overlay.Moderation.AdminEmails
 	}
 	if overlay.Logging.DebugHTTP {
 		base.Logging.DebugHTTP = true

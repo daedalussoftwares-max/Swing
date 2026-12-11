@@ -35,6 +35,7 @@ type Service struct {
 	db              *sql.DB
 	tokens          *TokenService
 	googleClientIDs []string
+	resetMailer     ResetMailer
 }
 
 func NewService(database *sql.DB, tokens *TokenService, googleClientIDs []string) *Service {

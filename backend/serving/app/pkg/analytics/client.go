@@ -27,6 +27,10 @@ var ClientEvents = map[string]bool{
 	"login_started":      true,
 	"login_failed":       true,
 	"switched_to_signup": true,
+	// Forgot password (server tracks password_reset_completed).
+	"forgot_password_opened":        true,
+	"password_reset_code_requested": true,
+	"password_reset_failed":         true,
 }
 
 const (

@@ -38,3 +38,6 @@ and applied by `pg.Migrate` (called from `pg.Open`) on every server start.
 | `0001_baseline` | Full schema as of the switch to versioned migrations (replaces `schema.sql` + the old Go `migrate*` functions). Idempotent against databases created by the old code; includes the legacy `users`/`refresh_tokens` conversion and the chat-seq / plane-dispatch backfills. |
 | `0002_seed_dummy_users` | 365 dummy users (5 original + 30 countries × 3 genders × 4 age bands) the plane engine falls back to. Keep countries in sync with `client/lib/countries.ts`. |
 | `0003_reports_keep_evidence` | `reports` FKs → `ON DELETE SET NULL`; adds `reported_snapshot` / `messages_snapshot`. |
+| `0004_plane_refill` | Plane economy: `planes_empty_at` / `planes_refill_notified_for` on `profile_stats` (lazy 24h refill). |
+| `0005_analytics_events` | `analytics_events` table + `analytics_identity` / `analytics_daily_auth` views. |
+| `0006_moderation_password_reset` | `reports.status` workflow (open → warn → warned / dismissed) + `password_resets` (hashed 6-digit codes). |

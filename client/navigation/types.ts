@@ -12,6 +12,7 @@ export type RootStackParamList = {
   Splash: undefined;
   Signup: undefined;
   Signin: undefined;
+  ForgotPassword: { email?: string } | undefined;
   ProfileSetup: undefined;
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
   PlaneDetail: { id: string; readOnly?: string };

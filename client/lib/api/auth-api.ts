@@ -62,6 +62,30 @@ export async function loginWithGoogle(
   );
 }
 
+/** Emails a 6-digit code. Same answer whether or not the email exists. */
+export async function requestPasswordReset(
+  email: string,
+): Promise<{ ok: boolean; expiresInSeconds: number }> {
+  return apiFetch('/v1/auth/password/forgot', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+/** Sets a new password with the emailed code; returns a fresh session. */
+export async function resetPassword(
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<AuthSessionResponse> {
+  return withLocalTimes(
+    await apiFetch<AuthSessionResponse>('/v1/auth/password/reset', {
+      method: 'POST',
+      body: JSON.stringify({ email, code, newPassword }),
+    }),
+  );
+}
+
 export async function refresh(refreshToken: string): Promise<AuthSessionResponse> {
   return withLocalTimes(
     await apiFetch<AuthSessionResponse>('/v1/auth/refresh', {

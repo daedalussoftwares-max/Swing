@@ -80,7 +80,16 @@ A new session starts on cold start or after 30 min in the background.
 | `login_started` | client | Button tapped | `method` |
 | `login_failed` | client | Attempt failed | `method`, `reason` (`INVALID_CREDENTIALS`, `RATE_LIMITED`, `NETWORK`, `GOOGLE_SETUP`, …), `http_status`? |
 | `switched_to_signup` | client | "Create account" tapped | — |
-| `login_succeeded` | **server** | Signed in (email, or Google for an existing account) | `method`, `profile_complete` |
+| `login_succeeded` | **server** | Signed in (email, or Google for an existing account, or right after a password reset) | `method` (`email` / `google` / `password_reset`), `profile_complete` |
+
+### Forgot password
+
+| Event | Source | When | Props |
+|---|---|---|---|
+| `forgot_password_opened` | client | Forgot password screen opened | — |
+| `password_reset_code_requested` | client | Server accepted "send code" (same answer for unknown emails) | `resend` |
+| `password_reset_failed` | client | Send or reset failed | `step` (`request` / `reset`), `reason` (e.g. `RESET_CODE_INVALID`, `RATE_LIMITED`), `http_status` |
+| `password_reset_completed` | **server** | New password set with a valid code | — |
 
 ### Security audit log (file, not the events table)
 
@@ -91,6 +100,9 @@ A new session starts on cold start or after 30 min in the background.
 | `auth.google_linked_existing_email` | Google sign-in took over an email account | `account_id` |
 | `auth.refresh_rejected` | Refresh token expired / revoked / reused | `ip_hash` |
 | `rate_limited` | Any rate-limit hit | `rule`, `path`, `ip_hash` |
+| `auth.password_reset_requested` | Forgot password submitted | `issued` (code created?), `email_domain`, `ip_hash` |
+| `auth.password_reset_failed` | Wrong / expired reset code | `email_domain`, `ip_hash` |
+| `auth.password_reset_succeeded` | Password changed via code | `account_id`, `ip_hash` |
 
 Quick look: `grep 'auth.login_failed' backend/serving/logs/security-audit.log | tail`.
 Suggested alerts later: ≥ 5 `auth.login_failed` for one account in 10 min,

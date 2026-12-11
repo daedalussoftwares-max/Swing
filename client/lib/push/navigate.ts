@@ -5,6 +5,7 @@
  *   plane_received { planeId }                     → PlaneDetail
  *   plane_accepted { planeId, chatId? }            → Chat, else Notifications
  *   planes_refilled {}                             → Send tab
+ *   system         {}  (warning from the Swing team) → Notifications
  */
 import type { RootStackParamList } from '@/navigation/types';
 
@@ -36,6 +37,8 @@ export function pushTargetFromData(data: PushData): PushTarget | null {
       return chatId ? { name: 'Chat', params: { chatId } } : { name: 'Notifications' };
     case 'planes_refilled':
       return { name: 'Send' };
+    case 'system':
+      return { name: 'Notifications' };
     default:
       return null;
   }

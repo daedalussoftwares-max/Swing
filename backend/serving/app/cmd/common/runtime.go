@@ -8,6 +8,7 @@ import (
 
 	"serving/app/cmd/auth"
 	"serving/app/cmd/chats"
+	"serving/app/cmd/moderation"
 	"serving/app/cmd/notifications"
 	"serving/app/cmd/planes"
 	"serving/app/cmd/status"
@@ -28,6 +29,7 @@ var (
 	Notifications *notifications.Service
 	Realtime      *realtime.Hub
 	R2            *r2storage.Client
+	Moderation    *moderation.Service
 )
 
 func SetRuntime(
@@ -72,6 +74,9 @@ func Shutdown(timeout time.Duration) {
 	if Planes != nil {
 		Planes.Stop() // bounded internally (5s)
 		logx.Info("shutdown: plane dispatcher stopped")
+	}
+	if Moderation != nil {
+		Moderation.Stop()
 	}
 	if err := background.Shutdown(ctx); err != nil {
 		logx.Warn("shutdown: background jobs did not finish in time", "err", err.Error())

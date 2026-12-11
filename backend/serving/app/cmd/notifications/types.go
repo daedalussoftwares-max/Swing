@@ -12,6 +12,8 @@ const (
 	KindPlaneReceived Kind = "plane-received"
 	KindPlaneAccepted Kind = "plane-accepted"
 	KindMessage       Kind = "message"
+	// KindSystem: messages from the Swing team (e.g. a moderation warning).
+	KindSystem Kind = "system"
 )
 
 type Notification struct {

@@ -47,6 +47,10 @@ type AuthContextValue = AuthState & {
   signUpWithEmail: (email: string, password: string) => Promise<AuthUser>;
   signInWithEmail: (email: string, password: string) => Promise<AuthUser>;
   signInWithGoogle: (idToken: string) => Promise<AuthUser>;
+  /** Forgot password step 1: email a reset code. */
+  requestPasswordReset: (email: string) => Promise<void>;
+  /** Step 2: code + new password → signed in (other devices signed out). */
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<AuthUser>;
   signOut: () => Promise<void>;
   saveProfile: (patch: ProfilePatchBody) => Promise<AuthUser>;
   uploadAvatar: (localUri: string, mimeType?: string) => Promise<AuthUser>;
@@ -97,6 +101,8 @@ const API_TO_AUTH: Record<string, AuthErrorCode> = {
   USERNAME_RESERVED: 'INVALID_INPUT',
   GOOGLE_AUTH_FAILED: 'UNKNOWN',
   GOOGLE_NOT_CONFIGURED: 'UNKNOWN',
+  RESET_CODE_INVALID: 'RESET_CODE_INVALID',
+  RATE_LIMITED: 'RATE_LIMITED',
   NETWORK: 'NETWORK',
 };
 
@@ -312,6 +318,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const requestPasswordReset = useCallback(async (email: string): Promise<void> => {
+    validateEmail(email);
+    try {
+      await authApi.requestPasswordReset(email.trim().toLowerCase());
+    } catch (e) {
+      if (e instanceof ApiError) throw mapApiError(e);
+      throw new AuthError('UNKNOWN', 'Something went wrong. Please try again.');
+    }
+  }, []);
+
+  const resetPassword = useCallback(
+    async (email: string, code: string, newPassword: string): Promise<AuthUser> => {
+      validateEmail(email);
+      validatePassword(newPassword, true);
+      const digits = code.replace(/\D/g, '');
+      if (digits.length !== 6) {
+        throw new AuthError('RESET_CODE_INVALID', 'Enter the 6-digit code from the email.');
+      }
+      try {
+        const session = await authApi.resetPassword(
+          email.trim().toLowerCase(),
+          digits,
+          newPassword,
+        );
+        const user = await persistSession(
+          session.accessToken,
+          session.refreshToken,
+          session.user,
+        );
+        setState({ status: 'signed-in', user });
+        return user;
+      } catch (e) {
+        if (e instanceof AuthError) throw e;
+        if (e instanceof ApiError) throw mapApiError(e);
+        throw new AuthError('UNKNOWN', 'Something went wrong. Please try again.');
+      }
+    },
+    [],
+  );
+
   const signOut = useCallback(async () => {
     trackLogout('user_tapped');
     await clearCachedUser();
@@ -397,6 +443,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signUpWithEmail,
         signInWithEmail,
         signInWithGoogle,
+        requestPasswordReset,
+        resetPassword,
         signOut,
         saveProfile,
         uploadAvatar,
@@ -411,6 +459,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signUpWithEmail,
         signInWithEmail,
         signInWithGoogle,
+        requestPasswordReset,
+        resetPassword,
         signOut,
         saveProfile,
         uploadAvatar,
@@ -424,6 +474,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUpWithEmail,
       signInWithEmail,
       signInWithGoogle,
+      requestPasswordReset,
+      resetPassword,
       signOut,
       saveProfile,
       uploadAvatar,
@@ -435,6 +487,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signUpWithEmail,
     signInWithEmail,
     signInWithGoogle,
+    requestPasswordReset,
+    resetPassword,
     signOut,
     saveProfile,
     uploadAvatar,
@@ -464,6 +518,8 @@ export type AuthErrorCode =
   | 'INVALID_CREDENTIALS'
   | 'INVALID_TOKEN'
   | 'INVALID_INPUT'
+  | 'RESET_CODE_INVALID'
+  | 'RATE_LIMITED'
   | 'NETWORK'
   | 'UNKNOWN';
 

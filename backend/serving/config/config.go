@@ -16,13 +16,15 @@ type Configuration struct {
 	App     string `yaml:"app"`
 	Version string `yaml:"-"`
 
-	Server   ServerYAML   `yaml:"server"`
-	Database DatabaseYAML `yaml:"database"`
-	Auth     AuthYAML     `yaml:"auth"`
-	R2       R2YAML       `yaml:"r2"`
-	CORS     CORSYAML     `yaml:"cors"`
-	Logging  LoggingYAML  `yaml:"logging"`
-	Push     PushYAML     `yaml:"push"`
+	Server     ServerYAML     `yaml:"server"`
+	Database   DatabaseYAML   `yaml:"database"`
+	Auth       AuthYAML       `yaml:"auth"`
+	R2         R2YAML         `yaml:"r2"`
+	CORS       CORSYAML       `yaml:"cors"`
+	Logging    LoggingYAML    `yaml:"logging"`
+	Push       PushYAML       `yaml:"push"`
+	Mail       MailYAML       `yaml:"mail"`
+	Moderation ModerationYAML `yaml:"moderation"`
 
 	readTimeout     time.Duration
 	writeTimeout    time.Duration
@@ -76,8 +78,14 @@ type R2YAML struct {
 	AccountID       string `yaml:"account_id"`
 	AccessKeyID     string `yaml:"access_key_id"`
 	SecretAccessKey string `yaml:"secret_access_key"`
-	Bucket          string `yaml:"bucket"`
-	PublicBaseURL   string `yaml:"public_base_url"`
+	// Bucket is the PUBLIC bucket (r2.dev / custom domain on): profile
+	// photos only.
+	Bucket        string `yaml:"bucket"`
+	PublicBaseURL string `yaml:"public_base_url"`
+	// PrivateBucket has NO public access: chat media and stories, served
+	// only through short-lived signed URLs. Empty = everything shares
+	// Bucket (old single-bucket setup; logged as a warning at startup).
+	PrivateBucket string `yaml:"private_bucket"`
 }
 
 func (r R2YAML) Enabled() bool {
@@ -97,6 +105,29 @@ type PushYAML struct {
 	FCMServiceAccountFile string `yaml:"fcm_service_account_file"`
 	// Optional; defaults to project_id from the service-account JSON.
 	FCMProjectID string `yaml:"fcm_project_id"`
+}
+
+// MailYAML is an SMTP relay for transactional mail (password reset codes).
+// Brevo: host smtp-relay.brevo.com, port 587, username = the SMTP login
+// shown in Brevo, password = an SMTP key. Mail is disabled when host is
+// empty; in dev the reset code is then written to the server log.
+type MailYAML struct {
+	SMTPHost     string `yaml:"smtp_host"`
+	SMTPPort     string `yaml:"smtp_port"`
+	SMTPUsername string `yaml:"smtp_username"`
+	SMTPPassword string `yaml:"smtp_password"`
+	// From must be a sender verified in Brevo, e.g. "Swing <no-reply@yourdomain.com>".
+	From string `yaml:"from"`
+}
+
+func (m MailYAML) Enabled() bool {
+	return strings.TrimSpace(m.SMTPHost) != "" && strings.TrimSpace(m.From) != ""
+}
+
+// ModerationYAML: accounts (by sign-in email) that get a push for every
+// new user report. They must be signed in to the Swing app on a phone.
+type ModerationYAML struct {
+	AdminEmails []string `yaml:"admin_emails"`
 }
 
 type CORSYAML struct {
@@ -205,6 +236,14 @@ func DebugHTTP() bool {
 		return parseTruthy(v)
 	}
 	return false
+}
+
+func GetMail() MailYAML {
+	return selected.Mail
+}
+
+func GetModeration() ModerationYAML {
+	return selected.Moderation
 }
 
 // GetPush returns push notification settings (see push.* or FCM_SERVICE_ACCOUNT_FILE).

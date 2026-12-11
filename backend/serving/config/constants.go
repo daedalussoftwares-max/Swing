@@ -21,6 +21,14 @@ const (
 	envR2SecretAccessKey = "R2_SECRET_ACCESS_KEY"
 	envR2Bucket          = "R2_BUCKET"
 	envR2PublicBaseURL   = "R2_PUBLIC_BASE_URL"
+	envR2PrivateBucket   = "R2_PRIVATE_BUCKET"
+
+	envSMTPHost     = "SMTP_HOST"
+	envSMTPPort     = "SMTP_PORT"
+	envSMTPUsername = "SMTP_USERNAME"
+	envSMTPPassword = "SMTP_PASSWORD"
+	envMailFrom     = "MAIL_FROM"
+	envAdminEmails  = "MODERATION_ADMIN_EMAILS" // comma-separated
 
 	envDebugHTTP = "SWING_DEBUG_HTTP"
 

@@ -33,6 +33,8 @@ const BY_CODE: Record<string, string> = {
   NOT_FOUND: 'Not found.',
   FORBIDDEN: "You can't do that.",
   EXPIRED: 'This plane has expired.',
+  RESET_CODE_INVALID:
+    'That code is wrong or has expired. Check the email or ask for a new code.',
 };
 
 /** Codes where the server message is already safe to show verbatim. */
@@ -58,6 +60,7 @@ const TRUST_SERVER_MESSAGE = new Set([
   'NOT_FOUND',
   'FORBIDDEN',
   'EXPIRED',
+  'RESET_CODE_INVALID',
 ]);
 
 export function messageForApiCode(

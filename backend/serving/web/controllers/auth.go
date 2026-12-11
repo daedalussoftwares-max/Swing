@@ -27,6 +27,12 @@ func trackSession(r *http.Request, method string, resp auth.AuthResponse) {
 			"method":       method,
 			"email_domain": analytics.EmailDomain(resp.User.Email),
 		})
+	case "password_reset":
+		analytics.Track(r.Context(), "password_reset_completed", userID, nil)
+		analytics.Track(r.Context(), "login_succeeded", userID, analytics.Props{
+			"method":           method,
+			"profile_complete": resp.User.ProfileComplete,
+		})
 	case "linked":
 		analytics.Track(r.Context(), "google_account_linked", userID, nil)
 		securitylog.Log(r, "auth.google_linked_existing_email", "account_id", resp.User.ID)

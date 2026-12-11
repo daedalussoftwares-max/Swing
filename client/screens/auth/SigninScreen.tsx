@@ -170,6 +170,22 @@ export default function SigninScreen() {
               }
             />
 
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: '/(auth)/forgot-password',
+                  params: { email: email.trim() || undefined },
+                })
+              }
+              hitSlop={8}
+              style={styles.forgotWrap}
+              disabled={submitting}
+            >
+              <ThemedText style={[styles.forgotText, { color: c.tint }]}>
+                Forgot password?
+              </ThemedText>
+            </Pressable>
+
             {error ? (
               <View
                 style={[
@@ -291,6 +307,12 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.md,
   },
   title: { fontSize: 22, fontWeight: '700', marginBottom: Spacing.md },
+  forgotWrap: {
+    alignSelf: 'flex-end',
+    marginTop: -Spacing.xs,
+    marginBottom: Spacing.md,
+  },
+  forgotText: { fontSize: 13, fontWeight: '600' },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -29,6 +29,9 @@ function resolveHref(href: Href): {
   params?: RootStackParamList[keyof RootStackParamList];
 } {
   if (typeof href === 'object') {
+    if (href.pathname === '/(auth)/forgot-password') {
+      return { name: 'ForgotPassword', params: { email: href.params?.email } };
+    }
     if (href.pathname === '/plane/[id]') {
       return {
         name: 'PlaneDetail',
@@ -50,6 +53,8 @@ function resolveHref(href: Href): {
       return { name: 'Signup' };
     case '/(auth)/signin':
       return { name: 'Signin' };
+    case '/(auth)/forgot-password':
+      return { name: 'ForgotPassword' };
     case '/(auth)/profile-setup':
       return { name: 'ProfileSetup' };
     case '/(tabs)':
@@ -147,6 +152,7 @@ const ROUTE_TO_PATH: Record<string, string> = {
   Splash: '/(auth)/splash',
   Signup: '/(auth)/signup',
   Signin: '/(auth)/signin',
+  ForgotPassword: '/(auth)/forgot-password',
   ProfileSetup: '/(auth)/profile-setup',
   Main: '/(tabs)',
 };
@@ -162,6 +168,7 @@ export function useSegments(): readonly string[] {
   if (route.name === 'Splash') return ['(auth)', 'splash'];
   if (route.name === 'Signup') return ['(auth)', 'signup'];
   if (route.name === 'Signin') return ['(auth)', 'signin'];
+  if (route.name === 'ForgotPassword') return ['(auth)', 'forgot-password'];
   if (route.name === 'ProfileSetup') return ['(auth)', 'profile-setup'];
   return [];
 }

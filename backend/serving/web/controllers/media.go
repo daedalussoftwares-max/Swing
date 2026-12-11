@@ -1,9 +1,11 @@
 package controllers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"lib/stdid"
 
@@ -99,4 +101,31 @@ func MediaReadURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"viewUrl": url})
+}
+
+// sanitizeTimeout covers one download + re-upload of a photo (≤10 MB).
+const sanitizeTimeout = 20 * time.Second
+
+// sanitizeUploadedImage strips location/camera metadata from an uploaded
+// photo before anyone else can see it (see r2storage.SanitizeImage).
+// Returns (0, "") on success, else an HTTP status and a user message.
+func sanitizeUploadedImage(ctx context.Context, key string) (int, string) {
+	if common.R2 == nil || strings.TrimSpace(key) == "" {
+		return 0, ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, sanitizeTimeout)
+	defer cancel()
+	err := common.R2.SanitizeImage(ctx, strings.TrimSpace(key))
+	switch {
+	case err == nil:
+		return 0, ""
+	case errors.Is(err, r2storage.ErrObjectNotFound), errors.Is(err, r2storage.ErrInvalidMediaKey):
+		return http.StatusBadRequest, "Upload not found. Please try again."
+	case errors.Is(err, r2storage.ErrImageTooLarge):
+		return http.StatusBadRequest, "Photo is too large."
+	case errors.Is(err, r2storage.ErrUnsupportedImage):
+		return http.StatusBadRequest, "Use a JPEG, PNG or WebP photo."
+	default:
+		return http.StatusInternalServerError, err.Error()
+	}
 }

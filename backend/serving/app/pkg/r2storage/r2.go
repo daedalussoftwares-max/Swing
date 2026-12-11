@@ -44,8 +44,9 @@ type Config struct {
 	AccountID       string
 	AccessKeyID     string
 	SecretAccessKey string
-	Bucket          string
+	Bucket          string // public: avatars only
 	PublicBaseURL   string
+	PrivateBucket   string // chat + status; "" = share Bucket
 }
 
 func (c Config) Enabled() bool {
@@ -57,7 +58,8 @@ func (c Config) Enabled() bool {
 }
 
 type Client struct {
-	bucket        string
+	bucket        string // public (avatars)
+	privateBucket string // chat + status (== bucket when not split)
 	publicBaseURL string
 	s3            *s3.Client
 	presigner     *s3.PresignClient
@@ -104,8 +106,13 @@ func New(cfg Config) (*Client, error) {
 		o.UsePathStyle = true
 	})
 
+	private := strings.TrimSpace(cfg.PrivateBucket)
+	if private == "" {
+		private = strings.TrimSpace(cfg.Bucket)
+	}
 	return &Client{
 		bucket:        strings.TrimSpace(cfg.Bucket),
+		privateBucket: private,
 		publicBaseURL: publicBase,
 		s3:            s3Client,
 		presigner:     s3.NewPresignClient(s3Client),
@@ -114,6 +121,20 @@ func New(cfg Config) (*Client, error) {
 
 func (c *Client) PublicBaseURL() string {
 	return c.publicBaseURL
+}
+
+// Split reports whether chat/status media live in their own private bucket.
+func (c *Client) Split() bool {
+	return c.privateBucket != c.bucket
+}
+
+// bucketFor picks the bucket a key lives in: only avatars are public;
+// chat and status media go to the private bucket (no public URL exists).
+func (c *Client) bucketFor(key string) string {
+	if strings.HasPrefix(strings.TrimSpace(key), string(ScopeAvatar)+"/") {
+		return c.bucket
+	}
+	return c.privateBucket
 }
 
 func ReadTTL() time.Duration {
@@ -207,7 +228,7 @@ func (c *Client) PresignPut(
 	}
 
 	out, err := c.presigner.PresignPutObject(ctx, &s3.PutObjectInput{
-		Bucket:      aws.String(c.bucket),
+		Bucket:      aws.String(c.bucketFor(key)),
 		Key:         aws.String(key),
 		ContentType: aws.String(ct),
 	}, s3.WithPresignExpires(putTTL))
@@ -266,7 +287,7 @@ func (c *Client) PresignGet(ctx context.Context, mediaKey string) (string, error
 		return "", err
 	}
 	out, err := c.presigner.PresignGetObject(ctx, &s3.GetObjectInput{
-		Bucket: aws.String(c.bucket),
+		Bucket: aws.String(c.bucketFor(mediaKey)),
 		Key:    aws.String(mediaKey),
 	}, s3.WithPresignExpires(readTTL))
 	if err != nil {
@@ -282,7 +303,7 @@ func (c *Client) PresignGetTTL(ctx context.Context, mediaKey string, ttl time.Du
 		return "", err
 	}
 	out, err := c.presigner.PresignGetObject(ctx, &s3.GetObjectInput{
-		Bucket: aws.String(c.bucket),
+		Bucket: aws.String(c.bucketFor(mediaKey)),
 		Key:    aws.String(mediaKey),
 	}, s3.WithPresignExpires(ttl))
 	if err != nil {
@@ -297,7 +318,7 @@ func (c *Client) DeleteObject(ctx context.Context, mediaKey string) error {
 		return err
 	}
 	_, err := c.s3.DeleteObject(ctx, &s3.DeleteObjectInput{
-		Bucket: aws.String(c.bucket),
+		Bucket: aws.String(c.bucketFor(mediaKey)),
 		Key:    aws.String(mediaKey),
 	})
 	if err != nil {
@@ -338,13 +359,11 @@ func (c *Client) HeadObject(ctx context.Context, mediaKey string) (ObjectInfo, e
 		return ObjectInfo{}, err
 	}
 	out, err := c.s3.HeadObject(ctx, &s3.HeadObjectInput{
-		Bucket: aws.String(c.bucket),
+		Bucket: aws.String(c.bucketFor(mediaKey)),
 		Key:    aws.String(mediaKey),
 	})
 	if err != nil {
-		var nf *types.NotFound
-		var re *awshttp.ResponseError
-		if errors.As(err, &nf) || (errors.As(err, &re) && re.HTTPStatusCode() == http.StatusNotFound) {
+		if isNotFound(err) {
 			return ObjectInfo{}, ErrObjectNotFound
 		}
 		return ObjectInfo{}, fmt.Errorf("head object: %w", err)
@@ -354,6 +373,14 @@ func (c *Client) HeadObject(ctx context.Context, mediaKey string) (ObjectInfo, e
 		info.Size = *out.ContentLength
 	}
 	return info, nil
+}
+
+func isNotFound(err error) bool {
+	var nf *types.NotFound
+	var nk *types.NoSuchKey
+	var re *awshttp.ResponseError
+	return errors.As(err, &nf) || errors.As(err, &nk) ||
+		(errors.As(err, &re) && re.HTTPStatusCode() == http.StatusNotFound)
 }
 
 func ValidateMediaKey(key string) error {
@@ -374,7 +401,9 @@ func ValidateMediaKey(key string) error {
 	}
 }
 
-func ValidateAvatarURL(url, publicBaseURL string) error {
+// ValidateAvatarURL accepts "" (remove photo) or a URL of the caller's own
+// upload: <public base>/avatars/<accountID>/<file>.
+func ValidateAvatarURL(url, publicBaseURL string, accountID stdid.UUID) error {
 	trimmed := strings.TrimSpace(url)
 	if trimmed == "" {
 		return nil
@@ -383,10 +412,22 @@ func ValidateAvatarURL(url, publicBaseURL string) error {
 	if base == "" {
 		return ErrNotConfigured
 	}
-	if !strings.HasPrefix(trimmed, base+"/") {
+	prefix := base + "/" + string(ScopeAvatar) + "/" + accountID.String() + "/"
+	rest, ok := strings.CutPrefix(trimmed, prefix)
+	if !ok || rest == "" || strings.ContainsAny(rest, "/?#") || strings.Contains(rest, "..") {
 		return ErrInvalidAvatarURL
 	}
 	return nil
+}
+
+// AvatarKeyFromURL turns a public avatar URL back into its object key
+// ("" when it isn't one of ours).
+func (c *Client) AvatarKeyFromURL(url string) string {
+	key, ok := strings.CutPrefix(strings.TrimSpace(url), c.publicBaseURL+"/")
+	if !ok || !strings.HasPrefix(key, string(ScopeAvatar)+"/") {
+		return ""
+	}
+	return key
 }
 
 func sanitizePathSegment(s string) string {

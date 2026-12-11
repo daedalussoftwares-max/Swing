@@ -66,6 +66,13 @@ else
   VIEW_URL="$(curl -s "$API/v1/me/status" -H "$AUTH" | jq -r '.items[0].viewUrl // empty')"
   C="$(code "$VIEW_URL")"
   [ "$C" = "200" ] && ok "status opens via private signed link" || bad "signed link returned $C"
+  # Private bucket split: the same key must NOT open on the public domain.
+  PUBLIC_BASE="${AVATAR_URL%%/avatars/*}"
+  if [ -n "${AVATAR_URL:-}" ] && [ -n "$PUBLIC_BASE" ]; then
+    C="$(code "$PUBLIC_BASE/$KEY")"
+    [ "$C" != "200" ] && ok "status is NOT public ($C on the public domain)" \
+      || bad "status opens on the PUBLIC domain — set r2.private_bucket (AVATAR-R2-SETUP.md §1b)"
+  fi
 fi
 
 echo

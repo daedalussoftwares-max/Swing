@@ -5,6 +5,7 @@ import SettingsScreen from '@/screens/SettingsScreen';
 import StatusScreen from '@/screens/StatusScreen';
 import SplashScreen from '@/screens/auth/SplashScreen';
 import SigninScreen from '@/screens/auth/SigninScreen';
+import ForgotPasswordScreen from '@/screens/auth/ForgotPasswordScreen';
 import SignupScreen from '@/screens/auth/SignupScreen';
 import ProfileSetupScreen from '@/screens/auth/ProfileSetupScreen';
 import ChatScreen from '@/screens/chat/ChatScreen';
@@ -24,6 +25,11 @@ export function RootNavigator() {
       <Stack.Screen name="Splash" component={SplashScreen} />
       <Stack.Screen name="Signup" component={SignupScreen} />
       <Stack.Screen name="Signin" component={SigninScreen} />
+      <Stack.Screen
+        name="ForgotPassword"
+        component={ForgotPasswordScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
       <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
       <Stack.Screen name="Main" component={MainTabNavigator} />
       <Stack.Screen

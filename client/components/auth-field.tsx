@@ -12,7 +12,8 @@ type AuthFieldProps = {
   placeholder?: string;
   keyboardType?: 'default' | 'email-address' | 'numeric';
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
-  autoComplete?: 'email' | 'password' | 'password-new' | 'name' | 'off';
+  autoComplete?: 'email' | 'password' | 'password-new' | 'name' | 'one-time-code' | 'off';
+  maxLength?: number;
   secureTextEntry?: boolean;
   rightAdornment?: ReactNode;
 };
@@ -27,6 +28,7 @@ export function AuthField({
   autoComplete,
   secureTextEntry,
   rightAdornment,
+  maxLength,
 }: AuthFieldProps) {
   const scheme = useColorScheme() ?? 'light';
   const c = Colors[scheme];
@@ -51,6 +53,7 @@ export function AuthField({
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoComplete={autoComplete}
+          maxLength={maxLength}
           secureTextEntry={secureTextEntry}
         />
         {rightAdornment ? (

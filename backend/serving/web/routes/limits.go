@@ -47,6 +47,17 @@ func isPost(r *http.Request) bool { return r.Method == http.MethodPost }
 // rateLimitRules: first match wins. Limits are per process.
 var rateLimitRules = []limitRule{
 	{
+		// Forgot / reset password: each forgot sends an email, each reset
+		// is a code guess. Per-account caps live in auth.RequestPasswordReset
+		// and the 5-try limit per code.
+		name: "password_reset",
+		match: func(r *http.Request) bool {
+			return isPost(r) && strings.HasPrefix(r.URL.Path, "/v1/auth/password/")
+		},
+		lim:  ratelimit.New(ratelimit.Config{Rate: 5, Per: time.Minute, Burst: 5}),
+		byIP: true,
+	},
+	{
 		name: "auth",
 		match: func(r *http.Request) bool {
 			if !isPost(r) {
