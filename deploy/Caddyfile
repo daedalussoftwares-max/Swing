@@ -1,0 +1,7 @@
+# /etc/caddy/Caddyfile — HTTPS in front of the API.
+# Replace the name with your domain (or DuckDNS name). Caddy gets and renews
+# the certificate by itself; ports 80 and 443 must be open.
+api.yourdomain.com {
+	encode gzip
+	reverse_proxy localhost:8080
+}

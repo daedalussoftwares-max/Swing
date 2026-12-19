@@ -1,0 +1,37 @@
+# Copy to the SERVER as /opt/swing/config/setup/cloud/prod.local.yaml
+# (chmod 600). Never commit the real file (*.local.yaml is gitignored).
+# Every value here must be a NEW production value — not the dev ones.
+
+database:
+  # Neon prod project (region AWS Mumbai), "Connection string" → pooled.
+  url: "postgresql://USER:PASSWORD@ep-xxxx-pooler.ap-south-1.aws.neon.tech/neondb?sslmode=require"
+
+auth:
+  # openssl rand -hex 32
+  jwt_secret: "REPLACE_WITH_64_HEX_CHARS"
+  google_client_id: "YOUR_WEB_CLIENT_ID.apps.googleusercontent.com"
+  google_client_ids:
+    - "YOUR_WEB_CLIENT_ID.apps.googleusercontent.com"
+    - "YOUR_ANDROID_CLIENT_ID.apps.googleusercontent.com"
+
+r2:
+  account_id: "YOUR_CLOUDFLARE_ACCOUNT_ID"
+  access_key_id: "PROD_R2_ACCESS_KEY_ID"
+  secret_access_key: "PROD_R2_SECRET_ACCESS_KEY"
+  bucket: "swing-media"            # public: profile photos
+  public_base_url: "https://pub-xxxxxxxx.r2.dev"
+  private_bucket: "swing-private"  # no public access: chat + stories
+
+push:
+  fcm_service_account_file: "firebase-service-account.json"   # in /opt/swing
+
+mail:
+  smtp_host: "smtp-relay.brevo.com"
+  smtp_port: "587"
+  smtp_username: "YOUR_BREVO_SMTP_LOGIN"
+  smtp_password: "YOUR_BREVO_SMTP_KEY"
+  from: "Swing <your-verified-sender@example.com>"
+
+moderation:
+  admin_emails:
+    - "you@example.com"

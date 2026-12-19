@@ -1,0 +1,29 @@
+# Production defaults (no secrets). Secrets go in prod.local.yaml on the
+# server only: /opt/swing/config/setup/cloud/prod.local.yaml
+# Start with: SETUP=cloud PROFILE=prod ./swing-server   (see deploy/README.md)
+setup: cloud
+profile: prod
+app: serving
+
+server:
+  port: "8080"
+  read_timeout: 30s
+  write_timeout: 30s
+  # Caddy on the same machine forwards requests; use its X-Forwarded-For
+  # so rate limits and logs see the real phone IP.
+  trust_proxy: true
+
+database:
+  url: ""
+
+auth:
+  jwt_secret: ""
+  access_token_ttl: 15m
+  refresh_token_ttl: 720h
+
+cors:
+  allowed_origins:
+    - "*"
+
+logging:
+  debug_http: false

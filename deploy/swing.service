@@ -1,0 +1,27 @@
+# systemd unit: keeps the Swing API running and restarts it if it crashes.
+# Install: sudo cp swing.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#          sudo systemctl enable --now swing
+[Unit]
+Description=Swing API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=swing
+Group=swing
+WorkingDirectory=/opt/swing
+Environment=SETUP=cloud
+Environment=PROFILE=prod
+ExecStart=/opt/swing/swing-server
+Restart=always
+RestartSec=3
+# The server drains requests on SIGTERM (up to ~10s).
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/swing/logs
+
+[Install]
+WantedBy=multi-user.target
