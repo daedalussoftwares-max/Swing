@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Local dev: API is http://YOUR_LAN_IP:8080. Tighten (cleartext false + HTTPS) before store release.
+  Release builds: HTTPS only (the API is https://…onrender.com).
+  Debug builds override this with src/debug(Optimized)/res/xml/ so local
+  dev against http://YOUR_LAN_IP:8080 keeps working.
 -->
 <network-security-config>
-  <base-config cleartextTrafficPermitted="true">
+  <base-config cleartextTrafficPermitted="false">
     <trust-anchors>
       <certificates src="system" />
     </trust-anchors>

@@ -32,3 +32,36 @@ Setup the team has to do by hand (code is already in the repo).
       Steps: [docs/EMAIL-SETUP.md](docs/EMAIL-SETUP.md).
       Note: a Gmail address as the sender may land in spam. Before launch, verify our own
       domain in Brevo (DKIM + DMARC).
+
+## Play Store (Personal account) — guide: [deploy/PLAY-STORE.md](deploy/PLAY-STORE.md)
+
+- [x] Legal pages on the backend: `/privacy`, `/terms`, `/delete-account`, `/child-safety`
+- [x] Account delete also deletes the user's R2 media (avatars, chat, stories)
+- [x] Settings links open the real pages; support email = daedalussoftwares@gmail.com
+- [x] Sign-up: "I'm 18+ and agree to Terms & Privacy" checkbox; sign-in notice
+- [x] Release manifest: no SYSTEM_ALERT_WINDOW, HTTPS only (debug keeps http)
+- [ ] Upload keystore + backup (`docs/RELEASE-SIGNING.md`)
+- [ ] Play Console account (Personal, ~$25 — check payment method) + ID verification
+- [ ] App content forms + store listing (answers in the guide)
+- [ ] First AAB → Closed testing; add SHA-1s to Firebase / Google Cloud
+- [ ] 12+ testers for 14 days → apply for production
+- [ ] **18+ on date of birth**: profile setup still allows 13+ (`ProfileSetupScreen.tsx`); server doesn't check age. Terms/policy say 18+.
+- [ ] Dummy users (365 in prod) — decided: keep for testing, remove before public launch
+- [ ] Rotate JWT secret before giving the app to testers
+
+## Bugs to fix later (after current work)
+
+- [ ] **Plane refill countdown shows wrong time after changing the phone's
+      date.** Found 2026-12-20. Server balance is correct (DB clock, no
+      cheating) — only the on-screen "2 new planes in …" is wrong.
+      - Why: `client/lib/plane-refill.ts` turns the server's "seconds left"
+        into a fixed time using the phone clock *at that moment*;
+        `refillLabel` in `client/screens/tabs/SendScreen.tsx` then subtracts
+        the *current* phone clock. Change the date and the countdown shifts by
+        the same amount. It only re-asks the server when the countdown hits 0,
+        so moving the date back (countdown grows) never corrects itself.
+      - Repro: balance 0 → set phone date +5 days (app re-fetches) → set it
+        back → countdown shows ~5 extra days.
+      - Fix idea: re-fetch `/v1/me` (fresh `planesRefillInSec`) when the app
+        comes to the foreground / Send screen gains focus; optionally count
+        with a clock that doesn't jump when the date changes.

@@ -39,6 +39,7 @@ import { AuthHeroCarousel } from '@/components/auth-hero-carousel';
 import { DevErrorFootnote } from '@/components/dev-error-footnote';
 import { BlockingLoader } from '@/components/blocking-loader';
 import { GoogleLogo } from '@/components/google-logo';
+import { TermsConsent } from '@/components/terms-consent';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Radii, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -62,6 +63,7 @@ export default function SignupScreen() {
   const [error, setError] = useState<string | null>(null);
   const [debugErr, setDebugErr] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -90,6 +92,11 @@ export default function SignupScreen() {
 
   const handleGoogle = async () => {
     setError(null);
+    if (!agreed) {
+      setError("Please confirm you're 18 or older and agree to the Terms to continue.");
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
     setDebugErr(null);
     if (google.setupError) {
       track('signup_failed', { method: 'google', reason: 'GOOGLE_SETUP' });
@@ -121,7 +128,7 @@ export default function SignupScreen() {
   };
 
   const canSubmit =
-    email.trim().length > 3 && password.length >= 8 && !submitting;
+    agreed && email.trim().length > 3 && password.length >= 8 && !submitting;
 
   return (
     <SafeAreaView
@@ -202,6 +209,14 @@ export default function SignupScreen() {
               </View>
             ) : null}
             <DevErrorFootnote error={debugErr} />
+
+            <TermsConsent
+              checked={agreed}
+              onChange={(next) => {
+                setAgreed(next);
+                if (next) setError(null);
+              }}
+            />
 
             <Pressable
               onPress={handleSubmit}

@@ -1,0 +1,79 @@
+{{define "content"}}
+<div class="box">
+<p><strong>In short:</strong> {{.AppName}} lets adults send short notes ("paper planes") to strangers and chat when a plane is accepted. We collect what the app needs to work: your account, your profile, your approximate area for matching, and the messages and photos you choose to send. We don't sell your data and we don't show ads. You can delete your account and its data from inside the app at any time.</p>
+</div>
+
+<p>This policy explains what {{.DeveloperName}} ("we", "us") collects when you use the {{.AppName}} mobile app and its servers, why, who helps us process it, how long we keep it, and the choices you have. {{.AppName}} is only for people aged 18 and over.</p>
+
+<h2>1. What we collect</h2>
+<div class="scroll"><table>
+<thead><tr><th>Data</th><th>What exactly</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Account</td><td>Email address; a password (stored only as a one-way hash) or, if you sign in with Google, your Google account email and name.</td><td>To create and secure your account and let you sign in.</td></tr>
+<tr><td>Profile</td><td>Name, username, date of birth, gender, bio, interests, city, country and profile photo.</td><td>To show your profile to people you chat with and to match planes with the filters senders choose (for example age range or gender). Others see your age, not your full date of birth.</td></tr>
+<tr><td>Location</td><td>Your device's location (latitude and longitude) when you allow location access.</td><td>To deliver planes to people within the distance a sender picks. We never show your exact location to other users.</td></tr>
+<tr><td>Planes and chats</td><td>The planes you send and receive, chat messages, photos, voice notes, reactions, and whether a message was delivered, read or edited.</td><td>To deliver your messages and show chat history to you and the person you're chatting with.</td></tr>
+<tr><td>Stories</td><td>Photos you post as a story.</td><td>To show them to your chats for 24 hours.</td></tr>
+<tr><td>Activity status</td><td>Whether you're online, when you were last active, and typing indicators.</td><td>To show presence to the people you chat with.</td></tr>
+<tr><td>Safety</td><td>People you block, and reports you make or that are made about you (including a copy of the reported profile and recent messages from that chat).</td><td>To keep people safe, review reports and act on rule-breaking.</td></tr>
+<tr><td>Device</td><td>A push notification token, platform (Android/iOS) and app version.</td><td>To send you notifications about new planes, messages and account matters.</td></tr>
+<tr><td>Usage events</td><td>Which screens and features are used (for example "plane sent" or "chat opened"), with app version, platform and a random install ID. No message content.</td><td>To understand which features work and fix problems. We store these ourselves; we don't use third-party analytics or advertising SDKs.</td></tr>
+<tr><td>Technical logs</td><td>IP address, request time and error details on our servers.</td><td>To run the service, prevent abuse (for example rate limits) and fix errors.</td></tr>
+</tbody></table></div>
+<p>Photos you upload have hidden metadata (such as camera details and GPS location embedded in the file) removed by our server.</p>
+
+<h2>2. Who can see what</h2>
+<ul>
+<li><strong>A stranger who receives your plane</strong> sees the plane's text and your public profile (name, username, age, gender, bio, interests, city, country, photo).</li>
+<li><strong>People you chat with</strong> also see your messages, photos, voice notes, stories, and your online / last active status.</li>
+<li><strong>Nobody else</strong> using {{.AppName}} can read your chats.</li>
+<li><strong>We</strong> can access data when needed to run the service, review a report, or comply with the law.</li>
+</ul>
+
+<h2>3. Service providers we use</h2>
+<p>We don't sell or rent your personal data. We use these providers only to run {{.AppName}}, under their own privacy and security terms:</p>
+<div class="scroll"><table>
+<thead><tr><th>Provider</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td>Render</td><td>Hosting our servers (Singapore region).</td></tr>
+<tr><td>Neon</td><td>Our database (Singapore region).</td></tr>
+<tr><td>Cloudflare R2</td><td>Storing profile photos, chat photos, voice notes and stories.</td></tr>
+<tr><td>Google Firebase Cloud Messaging</td><td>Delivering push notifications.</td></tr>
+<tr><td>Google Sign-In</td><td>Signing in with Google, if you choose it.</td></tr>
+<tr><td>Brevo</td><td>Sending password-reset emails.</td></tr>
+</tbody></table></div>
+<p>Because these providers operate internationally, your data may be processed outside your country. We may also disclose information if required by law, or to protect someone's safety.</p>
+
+<h2>4. How long we keep it</h2>
+<ul>
+<li>Your account, profile, planes and chats are kept until you delete them or your account.</li>
+<li>Stories disappear after 24 hours.</li>
+<li>Password-reset codes expire after 15 minutes.</li>
+<li>When you delete your account, see section 5.</li>
+<li>Server logs are kept only for a short time.</li>
+</ul>
+
+<h2>5. Deleting your account</h2>
+<p>Open the app, go to <strong>Settings → Delete account</strong>. This immediately and permanently deletes your account, profile, location, planes, chats and messages, notifications, device tokens, and every photo, voice note and story you uploaded (and media sent into your chats). It can't be undone. If you can't open the app, email us from your account's email address. Details: <a href="/delete-account">Delete your account</a>.</p>
+<p>What we keep after deletion: usage events, with the link to you removed so they are anonymous; and reports involving you, with the snapshot taken at report time, so we can keep people safe and deal with abuse. Data may remain in encrypted database backups for up to 30 days before it is overwritten.</p>
+
+<h2>6. Your choices and rights</h2>
+<ul>
+<li>Edit your profile at any time in the app.</li>
+<li>Turn location or notifications off in your phone's settings (planes then can't be matched by distance).</li>
+<li>Block or report anyone from their profile or chat.</li>
+<li>Ask us for a copy of your data, a correction, or deletion by emailing <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>. We reply within 30 days.</li>
+</ul>
+
+<h2>7. Security</h2>
+<p>All traffic between the app and our servers is encrypted (HTTPS). Passwords are stored only as hashes. Access tokens expire after a short time. No system is perfectly secure, so please use a strong password and tell us about anything suspicious.</p>
+
+<h2>8. Children</h2>
+<p>{{.AppName}} is only for adults aged 18 and over. We don't knowingly collect data from anyone under 18. If you believe a minor is using {{.AppName}}, report them in the app or email us and we will remove the account. See our <a href="/child-safety">Child Safety Standards</a>.</p>
+
+<h2>9. Changes</h2>
+<p>If we change this policy we'll update the date at the top, and tell you in the app for important changes.</p>
+
+<h2>10. Contact</h2>
+<p>{{.DeveloperName}}, India. Email: <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a></p>
+{{end}}

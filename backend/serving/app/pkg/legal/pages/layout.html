@@ -1,0 +1,48 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · {{.AppName}}</title>
+<meta name="description" content="{{.Title}} for the {{.AppName}} app by {{.DeveloperName}}.">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#1d1d1f;--mute:#5f5f66;--line:#e5e5ea;--brand:#c81f3c;--soft:#fff1f3}
+@media(prefers-color-scheme:dark){:root{--bg:#111113;--ink:#f2f2f4;--mute:#a3a3ab;--line:#2a2a2e;--brand:#ff7a8d;--soft:#2a1418}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+header{background:#fd425e;color:#fff;padding:28px max(5vw,16px) 24px}
+header a{color:#fff;text-decoration:none;font-weight:700;font-size:20px}
+header h1{margin:10px 0 0;font-size:clamp(30px,6vw,42px);line-height:1.1}
+header p{margin:8px 0 0;opacity:.95;font-size:15px}
+main{max-width:760px;margin:0 auto;padding:24px max(5vw,16px) 40px}
+h2{font-size:23px;line-height:1.25;margin:36px 0 8px}
+h3{font-size:18px;margin:22px 0 6px}
+p,li{max-width:68ch}
+ul{padding-left:22px}
+li{margin:4px 0}
+a{color:var(--brand)}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:10px 0}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600}
+.box{background:var(--soft);border-radius:12px;padding:14px 16px;margin:16px 0}
+.scroll{overflow-x:auto}
+footer{border-top:1px solid var(--line);padding:20px max(5vw,16px) 32px;color:var(--mute);font-size:15px}
+footer nav{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:10px}
+footer a[aria-current]{color:var(--ink);font-weight:600;text-decoration:none}
+</style>
+</head>
+<body>
+<header>
+  <a href="/privacy">{{.AppName}}</a>
+  <h1>{{.Title}}</h1>
+  <p>Last updated: {{.LastUpdated}}</p>
+</header>
+<main>
+{{template "content" .}}
+</main>
+<footer>
+  <nav>{{$cur := .Path}}{{range .Pages}}<a href="{{.Path}}"{{if eq .Path $cur}} aria-current="page"{{end}}>{{.Title}}</a>{{end}}</nav>
+  {{.AppName}} is made by {{.DeveloperName}}. Contact: <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>
+</footer>
+</body>
+</html>{{end}}

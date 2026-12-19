@@ -1,12 +1,18 @@
 package controllers
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"time"
+
+	"lib/stdid"
 
 	"serving/app/cmd/auth"
 	"serving/app/cmd/common"
 	"serving/app/pkg/httpx"
+	"serving/app/pkg/logx"
 	"serving/app/pkg/r2storage"
 	"serving/web/middlewares/bearer"
 )
@@ -96,11 +102,39 @@ func DeleteMe(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Not signed in.")
 		return
 	}
+	// Media first: if R2 fails the account stays and the user can retry,
+	// instead of leaving photos behind with no account to delete them from.
+	if err := purgeAccountMedia(r.Context(), accountID); err != nil {
+		logx.ErrorCtx(r.Context(), "account media purge failed", err, append(logx.RequestAttrs(r), "account_id", accountID.String())...)
+		httpx.Error(w, r, http.StatusServiceUnavailable, "TRY_AGAIN", "Couldn't delete your photos right now. Please try again in a minute.")
+		return
+	}
 	if err := common.Auth.DeleteAccount(r.Context(), accountID); err != nil {
 		writeServiceError(w, r, "auth.delete_me", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// purgeAccountMedia deletes the account's photos, voice notes and stories
+// from R2, plus what partners sent into its chats (those chats are deleted
+// with the account). No-op when R2 isn't configured.
+func purgeAccountMedia(ctx context.Context, accountID stdid.UUID) error {
+	if common.R2 == nil {
+		return nil
+	}
+	chatRefs, err := common.Chats.AccountChatRefs(ctx, accountID)
+	if err != nil {
+		return fmt.Errorf("list chats: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second) // under the 30s server write timeout
+	defer cancel()
+	n, err := common.R2.PurgeAccountMedia(ctx, accountID, chatRefs)
+	if err != nil {
+		return err
+	}
+	logx.InfoCtx(ctx, "account media purged", "account_id", accountID.String(), "objects", n, "chats", len(chatRefs))
+	return nil
 }
 
 func UsernameAvailable(w http.ResponseWriter, r *http.Request) {

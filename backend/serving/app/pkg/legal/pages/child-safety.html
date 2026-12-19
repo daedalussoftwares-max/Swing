@@ -1,0 +1,39 @@
+{{define "content"}}
+<div class="box">
+<p><strong>{{.AppName}} has zero tolerance for child sexual abuse and exploitation (CSAE), including child sexual abuse material (CSAM), grooming, and any sexualisation of minors.</strong></p>
+</div>
+
+<p>These are the published safety standards of {{.AppName}}, a social app by {{.DeveloperName}} where adults exchange notes ("paper planes") with strangers and chat.</p>
+
+<h2>1. Adults only</h2>
+<ul>
+<li>{{.AppName}} is only for people aged 18 and over. Everyone must confirm they are 18+ and give their date of birth when signing up.</li>
+<li>Accounts we believe belong to a minor are removed.</li>
+</ul>
+
+<h2>2. What is prohibited</h2>
+<ul>
+<li>Any content that sexualises, exploits or endangers a minor, real or fictional, including images, text, links and voice notes.</li>
+<li>Grooming: contacting someone you believe is a minor for sexual purposes, or asking for their personal details, photos or a meeting.</li>
+<li>Sharing, requesting, trading or linking to CSAM.</li>
+<li>Sextortion or threats involving intimate images.</li>
+</ul>
+
+<h2>3. How to report</h2>
+<ul>
+<li><strong>In the app:</strong> open the person's profile or chat, tap <strong>Report</strong>, and choose the reason. You can also block them immediately.</li>
+<li><strong>By email:</strong> <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a> — put "Child safety" in the subject.</li>
+<li>If a child is in immediate danger, contact local police first. In India you can also report at <a href="https://cybercrime.gov.in">cybercrime.gov.in</a> or call 1930 (cyber crime) or 1098 (Childline).</li>
+</ul>
+
+<h2>4. What we do</h2>
+<ul>
+<li>Reports are sent to our moderators straight away, with a snapshot of the reported profile and recent messages, so evidence isn't lost if the account is deleted.</li>
+<li>We remove violating content and permanently ban the accounts involved.</li>
+<li>We report apparent CSAM and child exploitation to the relevant authorities, including the National Center for Missing &amp; Exploited Children (NCMEC) and Indian law enforcement, as required by law, and preserve evidence for them.</li>
+<li>We cooperate with lawful requests from law enforcement.</li>
+</ul>
+
+<h2>5. Child safety contact</h2>
+<p>Our designated point of contact for child safety, including for app stores and law enforcement, is {{.DeveloperName}} at <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>.</p>
+{{end}}

@@ -3,6 +3,7 @@ package routes
 import (
 	"net/http"
 
+	"serving/app/pkg/legal"
 	"serving/web/controllers"
 	"serving/web/middlewares/bearer"
 )
@@ -15,6 +16,11 @@ func AddRoutes(mux *http.ServeMux) {
 func newAPIHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", controllers.Health)
+
+	// Public policy pages (Play Store + in-app links).
+	for _, p := range legal.Pages {
+		mux.HandleFunc("GET "+p.Path, legal.Handler(p))
+	}
 
 	mux.HandleFunc("POST /v1/auth/register", controllers.Register)
 	mux.HandleFunc("POST /v1/auth/login", controllers.Login)

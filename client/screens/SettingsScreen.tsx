@@ -29,6 +29,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Colors, PRESSED_OPACITY, Radii, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { humanizeAuthError, useAuth } from '@/lib/auth-context';
+import { LEGAL_URLS, openLegalPage, SUPPORT_EMAIL } from '@/lib/legal-links';
 import { useUserSettings } from '@/lib/user-settings-context';
 
 export default function SettingsScreen() {
@@ -208,18 +209,14 @@ export default function SettingsScreen() {
           <ListRow
             icon="lock-closed"
             iconBg="#007AFF"
-            label="Privacy"
-            onPress={() =>
-              Alert.alert('Coming soon', 'Privacy controls land with the backend.')
-            }
+            label="Privacy policy"
+            onPress={() => void openLegalPage(LEGAL_URLS.privacy)}
           />
           <ListRow
             icon="document-text"
             iconBg="#8E8E93"
             label="Terms of service"
-            onPress={() =>
-              Alert.alert('Coming soon', 'Will open the hosted terms page.')
-            }
+            onPress={() => void openLegalPage(LEGAL_URLS.terms)}
           />
           <ListRow
             icon="help-circle"
@@ -229,7 +226,15 @@ export default function SettingsScreen() {
             onPress={() =>
               Alert.alert(
                 'Help & feedback',
-                'Email us at hello@swing.app — we read everything.',
+                `Email us at ${SUPPORT_EMAIL} — we read everything.`,
+                [
+                  { text: 'Close', style: 'cancel' },
+                  {
+                    text: 'Send email',
+                    onPress: () =>
+                      void openLegalPage(`mailto:${SUPPORT_EMAIL}?subject=Swing%20feedback`),
+                  },
+                ],
               )
             }
           />

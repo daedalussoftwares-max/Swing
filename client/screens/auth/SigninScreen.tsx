@@ -25,6 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthHeroCarousel } from '@/components/auth-hero-carousel';
 import { BlockingLoader } from '@/components/blocking-loader';
 import { GoogleLogo } from '@/components/google-logo';
+import { TermsNotice } from '@/components/terms-consent';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Radii, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -252,6 +253,7 @@ export default function SigninScreen() {
                 Continue with Google
               </ThemedText>
             </Pressable>
+            <TermsNotice />
 
             <View style={styles.footer}>
               <ThemedText style={[styles.footerText, { color: c.textMuted }]}>

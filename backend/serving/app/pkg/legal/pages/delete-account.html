@@ -1,0 +1,33 @@
+{{define "content"}}
+<p>You can delete your {{.AppName}} account and its data at any time. {{.AppName}} is developed by {{.DeveloperName}}.</p>
+
+<h2>Delete from the app (fastest)</h2>
+<ol>
+<li>Open {{.AppName}} and sign in.</li>
+<li>Go to the <strong>Profile</strong> tab and open <strong>Settings</strong>.</li>
+<li>Tap <strong>Delete account</strong> and confirm.</li>
+</ol>
+<p>Your account is deleted immediately and you are signed out.</p>
+
+<h2>Can't open the app?</h2>
+<p>Email <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a> from the email address of your {{.AppName}} account, with the subject <strong>"Delete my account"</strong>. We'll confirm it's you and delete the account within 7 days.</p>
+
+<h2>What gets deleted</h2>
+<ul>
+<li>Your account, email and password</li>
+<li>Your profile: name, username, date of birth, gender, bio, interests, city, country and profile photo</li>
+<li>Your saved location</li>
+<li>Planes you sent and received</li>
+<li>Your chats and messages, including photos and voice notes (for you and the people you chatted with)</li>
+<li>Your stories</li>
+<li>Notifications, device tokens and sign-in sessions</li>
+</ul>
+
+<h2>What we keep, and for how long</h2>
+<ul>
+<li><strong>Usage events</strong> (which features were used, no message content) are kept, but the link to you is removed so they are anonymous.</li>
+<li><strong>Safety reports</strong> you made or that were made about you are kept, with the snapshot taken when the report was filed, to deal with abuse and protect other users.</li>
+<li><strong>Backups:</strong> deleted data can remain in encrypted database backups for up to 30 days before it is overwritten.</li>
+</ul>
+<p>Deletion is permanent and can't be undone. To use {{.AppName}} again you'll need to create a new account.</p>
+{{end}}
