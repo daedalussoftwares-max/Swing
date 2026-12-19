@@ -1,0 +1,3205 @@
+{
+  "errorFormat": {
+    "example": {
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Please check your input and try again.",
+        "request_id": "0f9c2b7e4a1d4c3b"
+      }
+    },
+    "notes": "Every JSON error is {\"error\":{code,message,request_id?}}; request_id mirrors the X-Request-Id response header (client may send its own X-Request-Id). Exceptions: /v1/ws auth failures are plain text; unknown routes/methods get Go ServeMux plain-text 404/405. Bodies > 64 KB → 413 PAYLOAD_TOO_LARGE. Auth/password endpoints use strict JSON (unknown fields → INVALID_BODY); most others are lenient.",
+    "codes": [
+      {
+        "code": "INVALID_BODY",
+        "status": 400,
+        "meaning": "Malformed JSON / missing required token field / 'Nothing to update' on PATCH /v1/me"
+      },
+      {
+        "code": "INVALID_INPUT",
+        "status": 400,
+        "meaning": "Validation failed (message explains)"
+      },
+      {
+        "code": "USERNAME_INVALID",
+        "status": 400,
+        "meaning": "Username fails format rules"
+      },
+      {
+        "code": "USERNAME_RESERVED",
+        "status": 400,
+        "meaning": "Username is reserved"
+      },
+      {
+        "code": "RESET_CODE_INVALID",
+        "status": 400,
+        "meaning": "Password reset code wrong or expired"
+      },
+      {
+        "code": "UNAUTHORIZED",
+        "status": 401,
+        "meaning": "Missing/invalid/expired access token"
+      },
+      {
+        "code": "INVALID_CREDENTIALS",
+        "status": 401,
+        "meaning": "Email or password incorrect"
+      },
+      {
+        "code": "USER_NOT_FOUND",
+        "status": 401,
+        "meaning": "Account not found"
+      },
+      {
+        "code": "INVALID_TOKEN",
+        "status": 401,
+        "meaning": "Refresh token expired/revoked — sign in again"
+      },
+      {
+        "code": "GOOGLE_AUTH_FAILED",
+        "status": 401,
+        "meaning": "Google ID token rejected"
+      },
+      {
+        "code": "FORBIDDEN",
+        "status": 403,
+        "meaning": "Not allowed (not a chat member, not your message, edit window passed, can't act on plane)"
+      },
+      {
+        "code": "BLOCKED",
+        "status": 403,
+        "meaning": "You blocked this person; unblock to send"
+      },
+      {
+        "code": "NOT_FOUND",
+        "status": 404,
+        "meaning": "Resource not found or not visible to you"
+      },
+      {
+        "code": "EMAIL_IN_USE",
+        "status": 409,
+        "meaning": "Email already registered"
+      },
+      {
+        "code": "USERNAME_TAKEN",
+        "status": 409,
+        "meaning": "Username already in use"
+      },
+      {
+        "code": "NO_PLANES",
+        "status": 409,
+        "meaning": "Out of planes"
+      },
+      {
+        "code": "NO_CANDIDATES",
+        "status": 409,
+        "meaning": "No one matches the plane filters"
+      },
+      {
+        "code": "EXPIRED",
+        "status": 410,
+        "meaning": "Plane expired"
+      },
+      {
+        "code": "ALREADY_VIEWED",
+        "status": 410,
+        "meaning": "View-once message already opened"
+      },
+      {
+        "code": "PAYLOAD_TOO_LARGE",
+        "status": 413,
+        "meaning": "Request body over 64 KB"
+      },
+      {
+        "code": "RATE_LIMITED",
+        "status": 429,
+        "meaning": "Too many requests; see Retry-After header (seconds)"
+      },
+      {
+        "code": "INTERNAL",
+        "status": 500,
+        "meaning": "Unexpected server error"
+      },
+      {
+        "code": "STORAGE_NOT_CONFIGURED",
+        "status": 503,
+        "meaning": "R2 media storage not configured"
+      },
+      {
+        "code": "GOOGLE_NOT_CONFIGURED",
+        "status": 503,
+        "meaning": "Google sign-in not configured"
+      }
+    ]
+  },
+  "rateLimits": [
+    {
+      "rule": "password_reset",
+      "limit": "5/min, burst 5, per IP",
+      "appliesTo": "POST /v1/auth/password/*"
+    },
+    {
+      "rule": "auth",
+      "limit": "10/min, burst 5, per IP",
+      "appliesTo": "POST /v1/auth/login, /register, /google, /refresh"
+    },
+    {
+      "rule": "chat_send",
+      "limit": "60/min, burst 20, per user (IP if no valid token)",
+      "appliesTo": "POST /v1/chats/{id}/messages"
+    },
+    {
+      "rule": "plane_send",
+      "limit": "10/min, burst 5, per user",
+      "appliesTo": "POST /v1/planes"
+    },
+    {
+      "rule": "reports",
+      "limit": "10/hour, burst 5, per user",
+      "appliesTo": "POST /v1/reports"
+    },
+    {
+      "rule": "events",
+      "limit": "30/min, burst 10, per IP",
+      "appliesTo": "POST /v1/events"
+    },
+    {
+      "rule": "upload_url",
+      "limit": "30/min, burst 10, per user",
+      "appliesTo": "POST */upload-url"
+    },
+    {
+      "rule": "default",
+      "limit": "300/min, burst 100, per user (or IP)",
+      "appliesTo": "Everything else except OPTIONS and GET /health (incl. POST /v1/auth/logout, GET /v1/ws)"
+    },
+    {
+      "rule": "note",
+      "limit": "First matching rule wins; limits are per server process (in-memory)",
+      "appliesTo": "all"
+    }
+  ],
+  "endpoints": [
+    {
+      "group": "System",
+      "method": "GET",
+      "path": "/health",
+      "auth": "none",
+      "summary": "Liveness check; returns app name and version.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "Not rate limited. Written with fmt.Fprintf; 'app' and 'cv' come from config (values shown are dummies).",
+      "successStatus": 200,
+      "responseBody": {
+        "app": "swing-serving",
+        "status": "healthy",
+        "cv": "1.4.0"
+      },
+      "errors": []
+    },
+    {
+      "group": "Auth",
+      "method": "POST",
+      "path": "/v1/auth/register",
+      "auth": "none",
+      "summary": "Create an email/password account and sign in.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "email": "aarav@example.com",
+        "password": "paperplane123"
+      },
+      "requestNotes": "Strict JSON (unknown fields rejected → INVALID_BODY). email: trimmed, must contain '@'. password: 8–72 chars. Rate rule 'auth' (per IP).",
+      "successStatus": 201,
+      "responseBody": {
+        "user": {
+          "id": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+          "email": "aarav@example.com",
+          "provider": "password",
+          "profileComplete": false,
+          "planesRemaining": 5,
+          "createdAt": "2026-12-20T10:15:00Z"
+        },
+        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.DUMMY_ACCESS_PAYLOAD.DUMMY_SIG",
+        "refreshToken": "DUMMY_OPAQUE_REFRESH_TOKEN_x7Qk2"
+      },
+      "errors": [
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid email or password length (message explains)"
+        },
+        {
+          "status": 409,
+          "code": "EMAIL_IN_USE",
+          "when": "An account with this email already exists"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Auth",
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "auth": "none",
+      "summary": "Sign in with email and password.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "email": "aarav@example.com",
+        "password": "paperplane123"
+      },
+      "requestNotes": "Strict JSON. email must contain '@'; password ≥ 6 chars (legacy minimum). Rate rule 'auth' (per IP).",
+      "successStatus": 200,
+      "responseBody": {
+        "user": {
+          "id": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+          "email": "aarav@example.com",
+          "username": "aarav_flies",
+          "name": "Aarav",
+          "dob": "2001-04-12",
+          "gender": "M",
+          "bio": "Chai, sunsets and long walks. Send me a plane ✈️",
+          "interests": "music,travel,photography",
+          "city": "Pune",
+          "country": "India",
+          "avatarUrl": "https://pub-xxxx.r2.dev/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg",
+          "provider": "password",
+          "profileComplete": true,
+          "planesRemaining": 3,
+          "createdAt": "2026-11-02T09:15:00Z"
+        },
+        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.DUMMY_ACCESS_PAYLOAD.DUMMY_SIG",
+        "refreshToken": "DUMMY_OPAQUE_REFRESH_TOKEN_x7Qk2"
+      },
+      "errors": [
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid email or password < 6 chars"
+        },
+        {
+          "status": 401,
+          "code": "INVALID_CREDENTIALS",
+          "when": "Unknown email or wrong password (indistinguishable)"
+        },
+        {
+          "status": 401,
+          "code": "USER_NOT_FOUND",
+          "when": "Mapped from auth.ErrAccountNotFound if the service returns it"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Password longer than 72 chars"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Auth",
+      "method": "POST",
+      "path": "/v1/auth/google",
+      "auth": "none",
+      "summary": "Sign in / sign up with a Google ID token (may link to an existing email account).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "idToken": "eyJhbGciOiJSUzI1NiIsImtpZCI6IkRVTU1ZIn0.DUMMY.DUMMY"
+      },
+      "requestNotes": "Strict JSON. idToken required (non-blank). Rate rule 'auth'. Response provider is 'google' for Google-only accounts.",
+      "successStatus": 200,
+      "responseBody": {
+        "user": {
+          "id": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+          "email": "meera.k@gmail.com",
+          "username": "meera_k",
+          "name": "Meera",
+          "dob": "2001-04-12",
+          "gender": "F",
+          "bio": "Chai, sunsets and long walks. Send me a plane ✈️",
+          "interests": "music,travel,photography",
+          "city": "Mumbai",
+          "country": "India",
+          "avatarUrl": "https://pub-xxxx.r2.dev/avatars/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/5c6d7e8f-9a0b-4c1d-8e2f-4a5b6c7d8e9f.jpg",
+          "provider": "google",
+          "profileComplete": true,
+          "planesRemaining": 3,
+          "createdAt": "2026-11-02T09:15:00Z"
+        },
+        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.DUMMY_ACCESS_PAYLOAD.DUMMY_SIG",
+        "refreshToken": "DUMMY_OPAQUE_REFRESH_TOKEN_x7Qk2"
+      },
+      "errors": [
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Bad JSON or missing idToken"
+        },
+        {
+          "status": 401,
+          "code": "GOOGLE_AUTH_FAILED",
+          "when": "Google token invalid"
+        },
+        {
+          "status": 503,
+          "code": "GOOGLE_NOT_CONFIGURED",
+          "when": "Server has no Google client configured"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Auth",
+      "method": "POST",
+      "path": "/v1/auth/refresh",
+      "auth": "none",
+      "summary": "Exchange a refresh token for a new access + refresh token pair (rotation).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "refreshToken": "DUMMY_OPAQUE_REFRESH_TOKEN_x7Qk2"
+      },
+      "requestNotes": "Strict JSON. refreshToken required. Old refresh token is rotated; reuse after grace window → INVALID_TOKEN. Rate rule 'auth'.",
+      "successStatus": 200,
+      "responseBody": {
+        "user": {
+          "id": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+          "email": "aarav@example.com",
+          "username": "aarav_flies",
+          "name": "Aarav",
+          "dob": "2001-04-12",
+          "gender": "M",
+          "bio": "Chai, sunsets and long walks. Send me a plane ✈️",
+          "interests": "music,travel,photography",
+          "city": "Pune",
+          "country": "India",
+          "avatarUrl": "https://pub-xxxx.r2.dev/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg",
+          "provider": "password",
+          "profileComplete": true,
+          "planesRemaining": 3,
+          "createdAt": "2026-11-02T09:15:00Z"
+        },
+        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.DUMMY_ACCESS_PAYLOAD.DUMMY_SIG",
+        "refreshToken": "DUMMY_OPAQUE_REFRESH_TOKEN_x7Qk2"
+      },
+      "errors": [
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Bad JSON or missing refreshToken"
+        },
+        {
+          "status": 401,
+          "code": "INVALID_TOKEN",
+          "when": "Expired, revoked or reused refresh token"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Auth",
+      "method": "POST",
+      "path": "/v1/auth/logout",
+      "auth": "none",
+      "summary": "Revoke a refresh token.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "refreshToken": "DUMMY_OPAQUE_REFRESH_TOKEN_x7Qk2"
+      },
+      "requestNotes": "Strict JSON. refreshToken required. Service errors are ignored (always 204 once body is valid).",
+      "successStatus": 204,
+      "responseBody": null,
+      "errors": [
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Bad JSON or missing refreshToken"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        }
+      ]
+    },
+    {
+      "group": "Auth",
+      "method": "POST",
+      "path": "/v1/auth/password/forgot",
+      "auth": "none",
+      "summary": "Email a 6-digit password reset code (same answer whether or not the account exists).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "email": "aarav@example.com"
+      },
+      "requestNotes": "Strict JSON. email trimmed, must contain '@', ≤ 254 chars. Code TTL 15 min (expiresInSeconds=900). Rate rule 'password_reset' (5/min per IP) plus per-account caps in service.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true,
+        "expiresInSeconds": 900
+      },
+      "errors": [
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid email"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Auth",
+      "method": "POST",
+      "path": "/v1/auth/password/reset",
+      "auth": "none",
+      "summary": "Set a new password with the emailed code and sign in (other devices signed out).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "email": "aarav@example.com",
+        "code": "482913",
+        "newPassword": "newPaperPlane456"
+      },
+      "requestNotes": "Strict JSON. email must contain '@'; newPassword 8–72 chars; code trimmed (6 digits). Max 5 tries per code. Rate rule 'password_reset'.",
+      "successStatus": 200,
+      "responseBody": {
+        "user": {
+          "id": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+          "email": "aarav@example.com",
+          "username": "aarav_flies",
+          "name": "Aarav",
+          "dob": "2001-04-12",
+          "gender": "M",
+          "bio": "Chai, sunsets and long walks. Send me a plane ✈️",
+          "interests": "music,travel,photography",
+          "city": "Pune",
+          "country": "India",
+          "avatarUrl": "https://pub-xxxx.r2.dev/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg",
+          "provider": "password",
+          "profileComplete": true,
+          "planesRemaining": 3,
+          "createdAt": "2026-11-02T09:15:00Z"
+        },
+        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.DUMMY_ACCESS_PAYLOAD.DUMMY_SIG",
+        "refreshToken": "DUMMY_OPAQUE_REFRESH_TOKEN_x7Qk2"
+      },
+      "errors": [
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid email / password length"
+        },
+        {
+          "status": 400,
+          "code": "RESET_CODE_INVALID",
+          "when": "Wrong or expired code"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Auth",
+      "method": "GET",
+      "path": "/v1/usernames/{username}/available",
+      "auth": "none",
+      "summary": "Check whether a username is free.",
+      "pathParams": {
+        "username": "string – candidate username (normalised to lowercase)"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "Username rules: 3–20 chars, [a-z0-9_], no leading/trailing '_' and no '__'. Reserved names (admin, swing, support, mod, …) → USERNAME_RESERVED.",
+      "successStatus": 200,
+      "responseBody": {
+        "available": true
+      },
+      "errors": [
+        {
+          "status": 400,
+          "code": "USERNAME_INVALID",
+          "when": "Fails the format rules"
+        },
+        {
+          "status": 400,
+          "code": "USERNAME_RESERVED",
+          "when": "Reserved username"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Me",
+      "method": "GET",
+      "path": "/v1/me",
+      "auth": "bearer",
+      "summary": "Get the signed-in user's own profile and plane balance.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "Optional fields (username, name, dob, gender, bio, interests, city, country, avatarUrl, planesRefillInSec) are omitted when unset. planesRefillInSec only present while balance is 0 and a refill is pending.",
+      "successStatus": 200,
+      "responseBody": {
+        "user": {
+          "id": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+          "email": "aarav@example.com",
+          "username": "aarav_flies",
+          "name": "Aarav",
+          "dob": "2001-04-12",
+          "gender": "M",
+          "bio": "Chai, sunsets and long walks. Send me a plane ✈️",
+          "interests": "music,travel,photography",
+          "city": "Pune",
+          "country": "India",
+          "avatarUrl": "https://pub-xxxx.r2.dev/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg",
+          "provider": "password",
+          "profileComplete": true,
+          "planesRemaining": 3,
+          "createdAt": "2026-11-02T09:15:00Z"
+        }
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 401,
+          "code": "USER_NOT_FOUND",
+          "when": "Account deleted"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Me",
+      "method": "PATCH",
+      "path": "/v1/me",
+      "auth": "bearer",
+      "summary": "Update profile fields (any subset).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "username": "aarav_flies",
+        "name": "Aarav",
+        "dob": "2001-04-12",
+        "gender": "M",
+        "bio": "Chai, sunsets and long walks.",
+        "interests": "music,travel,photography",
+        "city": "Pune",
+        "country": "India",
+        "avatarUrl": "https://pub-xxxx.r2.dev/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg",
+        "profileComplete": true
+      },
+      "requestNotes": "All fields optional, but at least one required (else 400 INVALID_BODY 'Nothing to update'). Unknown fields ignored. username: see username rules. name ≤ 50 chars, bio ≤ 500, city ≤ 80, country ≤ 60. dob 'YYYY-MM-DD'. gender ∈ {M, F, NB}. interests: comma-separated, ≤ 500 chars, ≤ 20 raw tags, stored lowercase/deduped, max 8 kept. avatarUrl: '' removes photo, otherwise must be <publicBase>/avatars/<yourAccountId>/<file> (from POST /v1/me/avatar/upload-url); the photo is re-encoded to strip EXIF/location.",
+      "successStatus": 200,
+      "responseBody": {
+        "user": {
+          "id": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+          "email": "aarav@example.com",
+          "username": "aarav_flies",
+          "name": "Aarav",
+          "dob": "2001-04-12",
+          "gender": "M",
+          "bio": "Chai, sunsets and long walks. Send me a plane ✈️",
+          "interests": "music,travel,photography",
+          "city": "Pune",
+          "country": "India",
+          "avatarUrl": "https://pub-xxxx.r2.dev/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg",
+          "provider": "password",
+          "profileComplete": true,
+          "planesRemaining": 3,
+          "createdAt": "2026-11-02T09:15:00Z"
+        }
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Nothing to update"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Field too long / bad dob / bad gender / invalid avatar URL / upload not found / photo too large / unsupported image"
+        },
+        {
+          "status": 400,
+          "code": "USERNAME_INVALID",
+          "when": "Bad username"
+        },
+        {
+          "status": 400,
+          "code": "USERNAME_RESERVED",
+          "when": "Reserved username"
+        },
+        {
+          "status": 409,
+          "code": "USERNAME_TAKEN",
+          "when": "Username in use"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Me",
+      "method": "PUT",
+      "path": "/v1/me/location",
+      "auth": "bearer",
+      "summary": "Store the caller's coarse (~1 km) location for plane radius matching.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "lat": 18.5204,
+        "lng": 73.8567
+      },
+      "requestNotes": "lat and lng both required (numbers). lat −90..90, lng −180..180, (0,0) rejected. Stored rounded to 2 decimals.",
+      "successStatus": 200,
+      "responseBody": {
+        "location": {
+          "lat": 18.52,
+          "lng": 73.86,
+          "updatedAt": "2026-12-20T10:15:00.481Z"
+        }
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Bad JSON or lat/lng missing"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid coordinates"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Profile not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Me",
+      "method": "DELETE",
+      "path": "/v1/me",
+      "auth": "bearer",
+      "summary": "Permanently delete the account (analytics anonymised).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "",
+      "successStatus": 204,
+      "responseBody": null,
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 401,
+          "code": "USER_NOT_FOUND",
+          "when": "Account already gone"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Me",
+      "method": "POST",
+      "path": "/v1/me/avatar/upload-url",
+      "auth": "bearer",
+      "summary": "Get a presigned PUT URL for a new profile photo (public bucket).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "contentType": "image/jpeg"
+      },
+      "requestNotes": "Body optional (parse errors ignored). contentType ∈ image/jpeg (default when empty; image/jpg accepted), image/png, image/webp. PUT the bytes to uploadUrl with the same Content-Type within 15 min, then PATCH /v1/me {avatarUrl}. Rate rule 'upload_url'.",
+      "successStatus": 200,
+      "responseBody": {
+        "uploadUrl": "https://<r2-account-id>.r2.cloudflarestorage.com/<bucket>/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=deadbeef",
+        "avatarUrl": "https://pub-xxxx.r2.dev/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg",
+        "contentType": "image/jpeg"
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Unsupported content type"
+        },
+        {
+          "status": 503,
+          "code": "STORAGE_NOT_CONFIGURED",
+          "when": "R2 not configured on server"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Status",
+      "method": "GET",
+      "path": "/v1/me/status",
+      "auth": "bearer",
+      "summary": "List my live (unexpired, 24h) stories, oldest first.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "items is null (not []) when there are none (Go nil slice). viewUrl is a presigned GET (1 h) when R2 is configured.",
+      "successStatus": 200,
+      "responseBody": {
+        "items": [
+          {
+            "id": "7f8e9d0c-1b2a-4394-a5b6-c7d8e9f0a1b2",
+            "accountId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+            "kind": "image",
+            "mediaKey": "status/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg",
+            "contentType": "image/jpeg",
+            "viewUrl": "https://<r2-account-id>.r2.cloudflarestorage.com/<private-bucket>/status/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=deadbeef",
+            "postedAt": "2026-12-20T08:00:00Z",
+            "expiresAt": "2026-12-21T08:00:00Z"
+          }
+        ]
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Status",
+      "method": "POST",
+      "path": "/v1/me/status",
+      "auth": "bearer",
+      "summary": "Post a story from an uploaded image (lives 24 h).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "mediaKey": "status/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg",
+        "contentType": "image/jpeg",
+        "kind": "image"
+      },
+      "requestNotes": "mediaKey required and must start with status/<yourAccountId>/ (from POST /v1/me/status/upload-url). contentType required. kind optional: 'image' | 'video' (derived from contentType if empty), though uploads only allow images. Image is re-encoded to strip EXIF. Friends get a status.updated WS event.",
+      "successStatus": 201,
+      "responseBody": {
+        "item": {
+          "id": "7f8e9d0c-1b2a-4394-a5b6-c7d8e9f0a1b2",
+          "accountId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+          "kind": "image",
+          "mediaKey": "status/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg",
+          "contentType": "image/jpeg",
+          "viewUrl": "https://<r2-account-id>.r2.cloudflarestorage.com/<private-bucket>/status/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=deadbeef",
+          "postedAt": "2026-12-20T08:00:00Z",
+          "expiresAt": "2026-12-21T08:00:00Z"
+        }
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid status media / upload not found / photo too large / unsupported image"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Status",
+      "method": "DELETE",
+      "path": "/v1/me/status/{id}",
+      "auth": "bearer",
+      "summary": "Delete one of my stories.",
+      "pathParams": {
+        "id": "uuid – status item id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "",
+      "successStatus": 204,
+      "responseBody": null,
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid status id"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Status not found / not mine"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Status",
+      "method": "POST",
+      "path": "/v1/me/status/upload-url",
+      "auth": "bearer",
+      "summary": "Get a presigned PUT URL for a story image (private bucket).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "contentType": "image/jpeg"
+      },
+      "requestNotes": "Body optional. contentType ∈ image/jpeg (default), image/png, image/webp. URL valid 15 min. Rate rule 'upload_url'.",
+      "successStatus": 200,
+      "responseBody": {
+        "uploadUrl": "https://<r2-account-id>.r2.cloudflarestorage.com/<bucket>/status/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=deadbeef",
+        "mediaKey": "status/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg",
+        "contentType": "image/jpeg"
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Unsupported content type"
+        },
+        {
+          "status": 503,
+          "code": "STORAGE_NOT_CONFIGURED",
+          "when": "R2 not configured"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Status",
+      "method": "GET",
+      "path": "/v1/status/{accountId}",
+      "auth": "bearer",
+      "summary": "List a friend's live stories (story viewer).",
+      "pathParams": {
+        "accountId": "uuid – story owner"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "Only the owner or a friend with no block either way may view; otherwise 404. items may be null when empty.",
+      "successStatus": 200,
+      "responseBody": {
+        "items": [
+          {
+            "id": "aa11bb22-cc33-4d44-8e55-ff6677889900",
+            "accountId": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+            "kind": "image",
+            "mediaKey": "status/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg",
+            "contentType": "image/jpeg",
+            "viewUrl": "https://<r2-account-id>.r2.cloudflarestorage.com/<private-bucket>/status/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=deadbeef",
+            "postedAt": "2026-12-20T08:00:00Z",
+            "expiresAt": "2026-12-21T08:00:00Z"
+          }
+        ]
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid account id"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Not a friend / blocked / unknown"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Media",
+      "method": "POST",
+      "path": "/v1/media/chat/upload-url",
+      "auth": "bearer",
+      "summary": "Get a presigned PUT URL for a chat photo or voice note.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+        "contentType": "image/jpeg"
+      },
+      "requestNotes": "chatId required (uuid) and caller must be a member. contentType: image/jpeg (default), image/png, image/webp, or audio (audio/mp4, audio/m4a, audio/aac, audio/mpeg, audio/x-m4a → normalised to audio/mp4, key ext .m4a). Key format chat/<yourAccountId>/<chatId>/<uuid>.<ext>. URL valid 15 min. Rate rule 'upload_url'.",
+      "successStatus": 200,
+      "responseBody": {
+        "uploadUrl": "https://<r2-account-id>.r2.cloudflarestorage.com/<bucket>/chat/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=deadbeef",
+        "mediaKey": "chat/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg",
+        "contentType": "image/jpeg"
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "chatId missing/invalid or unsupported content type"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 503,
+          "code": "STORAGE_NOT_CONFIGURED",
+          "when": "R2 not configured"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Media",
+      "method": "POST",
+      "path": "/v1/media/read-url",
+      "auth": "bearer",
+      "summary": "Get a fresh presigned GET URL for private media the caller may see.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "mediaKey": "chat/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg"
+      },
+      "requestNotes": "Allowed: chat member with a visible message using the key, story friend, or own upload. Otherwise 404 (existence not revealed). URL valid 1 h.",
+      "successStatus": 200,
+      "responseBody": {
+        "viewUrl": "https://<r2-account-id>.r2.cloudflarestorage.com/<private-bucket>/chat/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=deadbeef"
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid media key"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Media not found / not allowed"
+        },
+        {
+          "status": 503,
+          "code": "STORAGE_NOT_CONFIGURED",
+          "when": "R2 not configured"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Planes",
+      "method": "POST",
+      "path": "/v1/planes",
+      "auth": "bearer",
+      "summary": "Throw a paper plane (spends 1 plane); matching to a stranger happens asynchronously.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "message": "Hi stranger! What's the best book you read this year?",
+        "filters": {
+          "radiusKm": 50,
+          "country": "India",
+          "gender": "female",
+          "ageRange": [
+            21,
+            30
+          ]
+        }
+      },
+      "requestNotes": "message: 8–500 characters (runes, trimmed). filters optional: radiusKm ≥ 0 (0 = no limit, capped 20000); country ≤ 64 chars ('any'/'anywhere'/'' = no filter); gender ∈ any | female | male | non-binary; ageRange [lo, hi] with 18 ≤ lo ≤ hi ≤ 99 (0 means default bound). Plane starts state 'searching'; sender receives plane.outbox.updated WS events. planesRefillInSec present only if this send emptied the balance. Rate rule 'plane_send'.",
+      "successStatus": 202,
+      "responseBody": {
+        "plane": {
+          "id": "5e1d2c3b-4a59-4687-b7c6-d5e4f3a2b1c0",
+          "message": "Hi stranger! What's the best book you read this year?",
+          "status": "pending",
+          "state": "searching",
+          "hops": 0,
+          "rejections": 0,
+          "filters": {
+            "radiusKm": 50,
+            "country": "India",
+            "gender": "female",
+            "ageRange": [
+              21,
+              30
+            ]
+          },
+          "sentAt": "2026-12-20T10:15:00.2Z",
+          "expiresAt": "2026-12-21T10:15:00.2Z"
+        },
+        "planesRemaining": 0,
+        "planesRefillInSec": 14400
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Message length or filters invalid"
+        },
+        {
+          "status": 409,
+          "code": "NO_PLANES",
+          "when": "Out of planes"
+        },
+        {
+          "status": 409,
+          "code": "NO_CANDIDATES",
+          "when": "No one matches the filters (may not occur on send since matching is async)"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Planes",
+      "method": "GET",
+      "path": "/v1/planes/inbox",
+      "auth": "bearer",
+      "summary": "List planes waiting for me to accept/reject.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "Only pending, unexpired deliveries, newest first. Inbox items carry 'sender' (no recipient/chatId). planes may be null when empty.",
+      "successStatus": 200,
+      "responseBody": {
+        "planes": [
+          {
+            "id": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "message": "Rainy evening in Mumbai — tell me your comfort song?",
+            "status": "pending",
+            "state": "delivered",
+            "hops": 0,
+            "rejections": 0,
+            "filters": {
+              "gender": "male"
+            },
+            "sentAt": "2026-12-20T07:45:00Z",
+            "expiresAt": "2026-12-21T07:45:00Z",
+            "sender": {
+              "id": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+              "name": "Meera",
+              "avatarUrl": "https://pub-xxxx.r2.dev/avatars/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/5c6d7e8f-9a0b-4c1d-8e2f-4a5b6c7d8e9f.jpg",
+              "city": "Mumbai",
+              "country": "India"
+            }
+          }
+        ]
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Planes",
+      "method": "GET",
+      "path": "/v1/planes/outbox",
+      "auth": "bearer",
+      "summary": "List planes I sent (up to 200, newest first) with their delivery state.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "state ∈ searching | delivered | accepted | expired; status ∈ pending | accepted | expired. recipient present only when delivered/accepted; chatId only when accepted by a real user; recipientIsDummy omitted when false. hops = number of deliveries (exact semantics from SQL count, may differ slightly).",
+      "successStatus": 200,
+      "responseBody": {
+        "planes": [
+          {
+            "id": "5e1d2c3b-4a59-4687-b7c6-d5e4f3a2b1c0",
+            "message": "Hi stranger! What's the best book you read this year?",
+            "status": "accepted",
+            "state": "accepted",
+            "hops": 2,
+            "rejections": 1,
+            "filters": {
+              "radiusKm": 50,
+              "country": "India",
+              "gender": "female",
+              "ageRange": [
+                21,
+                30
+              ]
+            },
+            "sentAt": "2026-12-19T18:30:00Z",
+            "expiresAt": "2026-12-20T18:30:00Z",
+            "respondedAt": "2026-12-19T21:05:12Z",
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "recipient": {
+              "id": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+              "name": "Meera",
+              "avatarUrl": "https://pub-xxxx.r2.dev/avatars/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/5c6d7e8f-9a0b-4c1d-8e2f-4a5b6c7d8e9f.jpg",
+              "location": "Mumbai, India",
+              "age": 24
+            }
+          },
+          {
+            "id": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "message": "Anyone up for a sunrise trek this weekend?",
+            "status": "pending",
+            "state": "searching",
+            "hops": 1,
+            "rejections": 1,
+            "filters": {},
+            "sentAt": "2026-12-20T09:00:00Z",
+            "expiresAt": "2026-12-21T09:00:00Z"
+          }
+        ]
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Planes",
+      "method": "POST",
+      "path": "/v1/planes/{id}/accept",
+      "auth": "bearer",
+      "summary": "Accept a plane from my inbox; creates (or reuses) a 1:1 chat with the sender.",
+      "pathParams": {
+        "id": "uuid – plane id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No body. Sender gets plane.outbox.updated (state accepted, with chatId) and a plane-accepted notification.",
+      "successStatus": 200,
+      "responseBody": {
+        "plane": {
+          "id": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+          "message": "Rainy evening in Mumbai — tell me your comfort song?",
+          "status": "accepted",
+          "state": "accepted",
+          "hops": 1,
+          "rejections": 0,
+          "filters": {
+            "gender": "male"
+          },
+          "sentAt": "2026-12-20T07:45:00Z",
+          "expiresAt": "2026-12-21T07:45:00Z",
+          "respondedAt": "2026-12-20T10:15:00Z",
+          "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01"
+        }
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid plane id"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Plane not in my pending inbox"
+        },
+        {
+          "status": 410,
+          "code": "EXPIRED",
+          "when": "Plane expired (sender refunded)"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Can't act on this plane"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Planes",
+      "method": "POST",
+      "path": "/v1/planes/{id}/reject",
+      "auth": "bearer",
+      "summary": "Pass a plane on; it goes back to searching for the next stranger.",
+      "pathParams": {
+        "id": "uuid – plane id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No body.",
+      "successStatus": 200,
+      "responseBody": {
+        "plane": {
+          "id": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+          "message": "Rainy evening in Mumbai — tell me your comfort song?",
+          "status": "pending",
+          "state": "searching",
+          "hops": 1,
+          "rejections": 1,
+          "filters": {
+            "gender": "male"
+          },
+          "sentAt": "2026-12-20T07:45:00Z",
+          "expiresAt": "2026-12-21T07:45:00Z",
+          "respondedAt": "2026-12-20T10:15:00Z"
+        }
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid plane id"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Plane not in my pending inbox"
+        },
+        {
+          "status": 410,
+          "code": "EXPIRED",
+          "when": "Plane expired"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "GET",
+      "path": "/v1/chats",
+      "auth": "bearer",
+      "summary": "List my 1:1 chats with partner preview, last message and unread count.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "lastMessage/planeId/pinnedAt omitted when absent. Exact list ordering not verified here (likely pinned first, then recent activity). Media 'url' in lastMessage is a presigned GET; view-once media has no url. Note: lastMessage may not include reactions/status arrays.",
+      "successStatus": 200,
+      "responseBody": {
+        "chats": [
+          {
+            "id": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "partner": {
+              "id": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+              "name": "Meera",
+              "avatarUrl": "https://pub-xxxx.r2.dev/avatars/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/5c6d7e8f-9a0b-4c1d-8e2f-4a5b6c7d8e9f.jpg",
+              "city": "Mumbai",
+              "country": "India",
+              "lastActiveAt": "2026-12-20T10:12:44Z",
+              "online": true,
+              "hasStatus": true
+            },
+            "createdAt": "2026-12-19T21:05:12Z",
+            "lastMessage": {
+              "id": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+              "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+              "seq": 43,
+              "senderId": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+              "type": "image",
+              "body": "Sunset from Marine Drive",
+              "media": {
+                "r2_key": "chat/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg",
+                "mime": "image/jpeg",
+                "size": 482113,
+                "width": 1080,
+                "height": 1440,
+                "url": "https://<r2-account-id>.r2.cloudflarestorage.com/<private-bucket>/chat/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=deadbeef"
+              },
+              "forwarded": false,
+              "createdAt": "2026-12-20T10:18:30Z"
+            },
+            "unreadCount": 1,
+            "nextSeq": 43,
+            "planeId": "5e1d2c3b-4a59-4687-b7c6-d5e4f3a2b1c0",
+            "pinnedAt": "2026-12-20T09:00:00Z",
+            "blockedByMe": false
+          }
+        ]
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "GET",
+      "path": "/v1/chats/{id}/messages",
+      "auth": "bearer",
+      "summary": "Page through a chat's messages by seq.",
+      "pathParams": {
+        "id": "uuid – chat id"
+      },
+      "query": {
+        "limit": "int – page size, default 50, max 100",
+        "before_seq": "int64 – only messages with seq < before_seq (older page); results ordered seq DESC",
+        "after_seq": "int64 – only messages with seq > after_seq (catch-up); results ordered seq ASC"
+      },
+      "requestBody": null,
+      "requestNotes": "Without after_seq the order is newest first. Messages hidden 'for me' are excluded; unsent messages have deletedAt and no body/media. reactions/status are always arrays from this endpoint.",
+      "successStatus": 200,
+      "responseBody": {
+        "messages": [
+          {
+            "id": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "seq": 43,
+            "senderId": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+            "type": "image",
+            "body": "Sunset from Marine Drive",
+            "media": {
+              "r2_key": "chat/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg",
+              "mime": "image/jpeg",
+              "size": 482113,
+              "width": 1080,
+              "height": 1440,
+              "url": "https://<r2-account-id>.r2.cloudflarestorage.com/<private-bucket>/chat/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=deadbeef"
+            },
+            "forwarded": false,
+            "createdAt": "2026-12-20T10:18:30Z",
+            "status": [
+              {
+                "accountId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+                "deliveredAt": "2026-12-20T10:18:31Z"
+              }
+            ]
+          },
+          {
+            "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "seq": 42,
+            "clientMsgId": "c-1734689700123",
+            "senderId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+            "type": "text",
+            "body": "Hey Meera! Your plane landed right on time 😄",
+            "forwarded": false,
+            "createdAt": "2026-12-20T10:15:00.123Z",
+            "reactions": [
+              {
+                "accountId": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+                "emoji": "❤️",
+                "createdAt": "2026-12-20T10:16:02.5Z"
+              }
+            ],
+            "status": [
+              {
+                "accountId": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+                "deliveredAt": "2026-12-20T10:15:01.2Z",
+                "readAt": "2026-12-20T10:15:40Z"
+              }
+            ]
+          }
+        ]
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat id / before_seq / after_seq"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "POST",
+      "path": "/v1/chats/{id}/messages",
+      "auth": "bearer",
+      "summary": "Send a text, photo or voice-note message.",
+      "pathParams": {
+        "id": "uuid – chat id"
+      },
+      "query": {},
+      "requestBody": {
+        "text": "Hey Meera! Your plane landed right on time 😄",
+        "client_msg_id": "c-1734689700123",
+        "type": "text",
+        "reply_to_id": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+        "forwarded": false,
+        "view_once": false
+      },
+      "requestNotes": "Snake_case body. type ∈ text (default) | image | audio (video/document/sticker rejected). text: required for type text, ≤ 4000 bytes; used as caption for media. client_msg_id ≤ 128 bytes (idempotency/ack key, echoed in message.ack WS event). media required for image/audio: {r2_key (chat/<you>/<chatId>/… from upload-url), mime, size, width?, height?, duration?, thumb_key?, file_name?} – string fields ≤ 255, url ≤ 2048; server HEADs the object, rejects > 10 MB and overwrites size; images are stripped of EXIF. reply_to_id optional uuid. view_once only applies to media. Example media body: {\"type\":\"image\",\"text\":\"Sunset 🌅\",\"client_msg_id\":\"c-2\",\"media\":{\"r2_key\":\"chat/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg\",\"mime\":\"image/jpeg\",\"size\":482113,\"width\":1080,\"height\":1440},\"view_once\":true}. Rate rule 'chat_send' (60/min per user).",
+      "successStatus": 201,
+      "responseBody": {
+        "message": {
+          "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+          "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+          "seq": 42,
+          "clientMsgId": "c-1734689700123",
+          "senderId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+          "type": "text",
+          "body": "Hey Meera! Your plane landed right on time 😄",
+          "forwarded": false,
+          "createdAt": "2026-12-20T10:15:00.123Z",
+          "replyToId": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"
+        }
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Empty text ('Write a message first.'), caption too long, bad client_msg_id/media/reply_to_id, upload not found, file too large, bad type"
+        },
+        {
+          "status": 403,
+          "code": "BLOCKED",
+          "when": "You blocked this person"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "POST",
+      "path": "/v1/chats/{id}/read",
+      "auth": "bearer",
+      "summary": "Mark messages read up to a seq (blue ticks).",
+      "pathParams": {
+        "id": "uuid – chat id"
+      },
+      "query": {},
+      "requestBody": {
+        "up_to_seq": 43
+      },
+      "requestNotes": "Body optional; up_to_seq ≤ 0 or missing means 'everything so far'. Partner receives message.status {chat_id, up_to_seq, read_at}.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "POST",
+      "path": "/v1/chats/{id}/delivered",
+      "auth": "bearer",
+      "summary": "Acknowledge delivery of specific messages (grey double ticks).",
+      "pathParams": {
+        "id": "uuid – chat id"
+      },
+      "query": {},
+      "requestBody": {
+        "message_ids": [
+          "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"
+        ]
+      },
+      "requestNotes": "Invalid UUIDs in message_ids are silently skipped. Partner receives one message.status {chat_id, message_id, delivered_at} per message.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "POST",
+      "path": "/v1/chats/{id}/typing",
+      "auth": "bearer",
+      "summary": "Send a typing indicator to the chat partner (HTTP fallback; prefer WS 'typing').",
+      "pathParams": {
+        "id": "uuid – chat id"
+      },
+      "query": {},
+      "requestBody": {
+        "is_typing": true
+      },
+      "requestNotes": "Silently no-op if either side has blocked the other. Partner receives WS 'typing' {chatId, userId, isTyping}.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "PUT",
+      "path": "/v1/chats/{id}/pin",
+      "auth": "bearer",
+      "summary": "Pin a chat to the top of my list.",
+      "pathParams": {
+        "id": "uuid – chat id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No body. Other devices get chat.updated {chatId, pinnedAt}.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true,
+        "pinnedAt": "2026-12-20T10:15:00.33Z"
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "DELETE",
+      "path": "/v1/chats/{id}/pin",
+      "auth": "bearer",
+      "summary": "Unpin a chat.",
+      "pathParams": {
+        "id": "uuid – chat id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No body. pinnedAt is null after unpinning.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true,
+        "pinnedAt": null
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "DELETE",
+      "path": "/v1/chats/{id}",
+      "auth": "bearer",
+      "summary": "Delete the conversation for BOTH people (messages, pins, friendship).",
+      "pathParams": {
+        "id": "uuid – chat id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No body. Both members get chat.deleted {chatId}. They can meet again via a new plane.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "POST",
+      "path": "/v1/chats/{id}/messages/{mid}/view",
+      "auth": "bearer",
+      "summary": "Open (burn) a view-once media message; returns a short-lived URL.",
+      "pathParams": {
+        "id": "uuid – chat id",
+        "mid": "uuid – message id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No body. URL valid ~60 s; file deleted ~2 min later. Both members get message.viewed {chatId, messageId, viewedAt}. Exact rules on who may open (recipient only) not fully verified.",
+      "successStatus": 200,
+      "responseBody": {
+        "url": "https://<r2-account-id>.r2.cloudflarestorage.com/<private-bucket>/chat/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01/8e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DUMMY&X-Amz-Date=20261220T101500Z&X-Amz-Expires=60&X-Amz-SignedHeaders=host&X-Amz-Signature=deadbeef",
+        "viewedAt": "2026-12-20T10:20:00Z"
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 410,
+          "code": "ALREADY_VIEWED",
+          "when": "Already opened"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Message not found"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "PUT",
+      "path": "/v1/chats/{id}/messages/{mid}/reaction",
+      "auth": "bearer",
+      "summary": "Set (or replace) my emoji reaction on a message.",
+      "pathParams": {
+        "id": "uuid – chat id",
+        "mid": "uuid – message id"
+      },
+      "query": {},
+      "requestBody": {
+        "emoji": "❤️"
+      },
+      "requestNotes": "emoji required, ≤ 16 bytes. One reaction per user per message. Both members get message.reaction {chatId, messageId, accountId, emoji}.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid reaction"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Message not found"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "DELETE",
+      "path": "/v1/chats/{id}/messages/{mid}/reaction",
+      "auth": "bearer",
+      "summary": "Remove my reaction from a message.",
+      "pathParams": {
+        "id": "uuid – chat id",
+        "mid": "uuid – message id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No body. Broadcast message.reaction with emoji \"\".",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member of the chat"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Chat not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "PATCH",
+      "path": "/v1/chats/{id}/messages/{mid}",
+      "auth": "bearer",
+      "summary": "Edit my own text message within 15 minutes.",
+      "pathParams": {
+        "id": "uuid – chat id",
+        "mid": "uuid – message id"
+      },
+      "query": {},
+      "requestBody": {
+        "body": "Hey Meera! Your plane landed right on time 😄✈️"
+      },
+      "requestNotes": "body required, ≤ 4000 bytes (trimmed). Only sender, only type text, only within 15 min of createdAt (else 403 FORBIDDEN 'Not allowed.'). Returned message is partial (no seq/reactions/status). Both members get message.edited {chatId, message}.",
+      "successStatus": 200,
+      "responseBody": {
+        "message": {
+          "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+          "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+          "seq": 0,
+          "senderId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+          "type": "text",
+          "body": "Hey Meera! Your plane landed right on time 😄✈️",
+          "forwarded": false,
+          "editedAt": "2026-12-20T10:20:00Z",
+          "createdAt": "2026-12-20T10:15:00.123Z"
+        }
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Empty/too long body"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not sender / not text / edit window passed"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Message not found"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid chat/message id"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Chats",
+      "method": "DELETE",
+      "path": "/v1/chats/{id}/messages/{mid}",
+      "auth": "bearer",
+      "summary": "Delete a message for me, or unsend it for everyone.",
+      "pathParams": {
+        "id": "uuid – chat id",
+        "mid": "uuid – message id"
+      },
+      "query": {
+        "scope": "string – 'me' (default, hides for caller) | 'everyone' (sender only; clears body+media, sets deletedAt)"
+      },
+      "requestBody": null,
+      "requestNotes": "No body. scope=everyone broadcasts message.deleted {chatId, messageId, deletedAt} to both members and deletes stored media.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid ids or unknown scope"
+        },
+        {
+          "status": 403,
+          "code": "FORBIDDEN",
+          "when": "Not a member / unsend someone else's message"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Message not found (scope=everyone)"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Users",
+      "method": "GET",
+      "path": "/v1/users/{id}",
+      "auth": "bearer",
+      "summary": "Get another user's public profile.",
+      "pathParams": {
+        "id": "uuid – user id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No email/exact DOB/location. interests is always an array. If that user blocked me, lastActiveAt is hidden and online=false.",
+      "successStatus": 200,
+      "responseBody": {
+        "user": {
+          "id": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+          "name": "Meera",
+          "username": "meera_k",
+          "avatarUrl": "https://pub-xxxx.r2.dev/avatars/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/5c6d7e8f-9a0b-4c1d-8e2f-4a5b6c7d8e9f.jpg",
+          "bio": "Bookworm. Sea-facing chai enthusiast.",
+          "interests": [
+            "books",
+            "music",
+            "travel"
+          ],
+          "age": 24,
+          "gender": "F",
+          "city": "Mumbai",
+          "country": "India",
+          "joinedAt": "2026-10-14T12:00:00Z",
+          "lastActiveAt": "2026-12-20T10:12:44Z",
+          "online": true,
+          "isFriend": true,
+          "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+          "blockedByMe": false
+        }
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid user id"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "User not found (message says 'Chat not found.')"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Safety",
+      "method": "POST",
+      "path": "/v1/users/{id}/block",
+      "auth": "bearer",
+      "summary": "Block a user (they can't reach me; I look offline to them).",
+      "pathParams": {
+        "id": "uuid – user to block"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No body. Blocking yourself → INVALID_INPUT. My devices get block.updated; blocked user gets presence.update online=false.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true,
+        "blocked": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid id / self"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Safety",
+      "method": "DELETE",
+      "path": "/v1/users/{id}/block",
+      "auth": "bearer",
+      "summary": "Unblock a user.",
+      "pathParams": {
+        "id": "uuid – user to unblock"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "No body.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true,
+        "blocked": false
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid id / self"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Safety",
+      "method": "POST",
+      "path": "/v1/reports",
+      "auth": "bearer",
+      "summary": "Report a user (optionally also block); stores an evidence snapshot.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "userId": "d4c3b2a1-6f5e-4d7c-8b9a-0e1f2a3b4c5d",
+        "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+        "reason": "harassment",
+        "details": "Kept sending rude messages after I asked to stop.",
+        "alsoBlock": true
+      },
+      "requestNotes": "userId required (uuid, not yourself). reason ∈ spam | harassment | inappropriate | fake_profile | underage | other (case-insensitive). chatId optional (invalid value silently ignored); snapshot of last 50 messages saved when given. details free text (max length not enforced in controller; unverified in SQL). Rate rule 'reports' (10/hour per user).",
+      "successStatus": 201,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid user id / reason / self-report"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Devices",
+      "method": "POST",
+      "path": "/v1/devices",
+      "auth": "bearer",
+      "summary": "Register (or move) an FCM push token for this account.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "token": "fcm:DUMMY_DEVICE_TOKEN_aB3dE5fG7h",
+        "platform": "android"
+      },
+      "requestNotes": "token and platform required (non-blank). Platform values not enumerated in code (app sends e.g. 'android'/'ios'). Upsert on token.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Missing token/platform"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Devices",
+      "method": "DELETE",
+      "path": "/v1/devices",
+      "auth": "bearer",
+      "summary": "Remove a push token on sign-out.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "token": "fcm:DUMMY_DEVICE_TOKEN_aB3dE5fG7h"
+      },
+      "requestNotes": "DELETE with a JSON body. token required. Unknown tokens are a no-op.",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Body is not valid JSON (or exceeds 64 KB when chunked)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Missing token"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Notifications",
+      "method": "GET",
+      "path": "/v1/notifications",
+      "auth": "bearer",
+      "summary": "List my latest 50 in-app notifications, newest first.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "kind ∈ plane-received | plane-accepted | message | system. body/fromName/deepLink omitted when empty. Exact body text for plane-accepted is an assumption. May be null when empty.",
+      "successStatus": 200,
+      "responseBody": {
+        "notifications": [
+          {
+            "id": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+            "kind": "plane-accepted",
+            "title": "Meera caught your plane",
+            "body": "Hi stranger! What's the best book you read this year?",
+            "fromName": "Meera",
+            "deepLink": "/chat/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "createdAt": "2026-12-19T21:05:13Z",
+            "read": false
+          },
+          {
+            "id": "3d4e5f6a-7b8c-4d9e-8f0a-2b3c4d5e6f7a",
+            "kind": "plane-received",
+            "title": "New paper plane from Kabir",
+            "body": "Rainy evening in Mumbai — tell me your comfort song?",
+            "fromName": "Kabir",
+            "deepLink": "/plane/6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "createdAt": "2026-12-20T07:45:02Z",
+            "read": true
+          }
+        ]
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Notifications",
+      "method": "POST",
+      "path": "/v1/notifications/read-all",
+      "auth": "bearer",
+      "summary": "Mark all my notifications read.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Notifications",
+      "method": "POST",
+      "path": "/v1/notifications/{id}/read",
+      "auth": "bearer",
+      "summary": "Mark one notification read.",
+      "pathParams": {
+        "id": "uuid – notification id"
+      },
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "",
+      "successStatus": 200,
+      "responseBody": {
+        "ok": true
+      },
+      "errors": [
+        {
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "when": "Missing/invalid/expired Bearer access token (bearer middleware)"
+        },
+        {
+          "status": 400,
+          "code": "INVALID_INPUT",
+          "when": "Invalid notification id"
+        },
+        {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "when": "Notification not found"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        },
+        {
+          "status": 500,
+          "code": "INTERNAL",
+          "when": "Unexpected server/DB error"
+        }
+      ]
+    },
+    {
+      "group": "Analytics",
+      "method": "POST",
+      "path": "/v1/events",
+      "auth": "none (optional bearer: attributes events to the user)",
+      "summary": "Ingest a batch of app analytics events (works signed out).",
+      "pathParams": {},
+      "query": {},
+      "requestBody": {
+        "events": [
+          {
+            "name": "app_opened",
+            "props": {
+              "cold_start": true
+            },
+            "ts": "2026-12-20T10:14:58.120Z",
+            "sessionId": "s-8f2a91"
+          },
+          {
+            "name": "screen_viewed",
+            "props": {
+              "screen": "inbox"
+            },
+            "ts": "2026-12-20T10:15:03Z",
+            "sessionId": "s-8f2a91"
+          }
+        ],
+        "context": {
+          "os_version": "Android 15",
+          "device_model": "Pixel 8",
+          "locale": "en-IN",
+          "timezone": "Asia/Kolkata",
+          "network": "wifi"
+        }
+      },
+      "requestNotes": "events must be non-empty; only first 50 kept. Allowed names: app_installed, app_opened, session_restored, logged_out, screen_viewed, signup_started, signup_validation_failed, signup_failed, google_sheet_dismissed, switched_to_login, login_started, login_failed, switched_to_signup, forgot_password_opened, password_reset_code_requested, password_reset_failed. props: flat object ≤ 20 keys (^[a-z][a-z0-9_]{0,39}$), values string(≤200, truncated)/number/bool, ≤ 2048 bytes. ts RFC3339 (ignored if >7d old or >1h ahead). Invalid events are skipped (not counted). context keys kept: os_version, device_model, locale, timezone, network. Headers used: X-Anonymous-Id, X-Session-Id, X-Platform, X-App-Version, X-OS-Version, X-Device-Model. Rate rule 'events' (per IP).",
+      "successStatus": 202,
+      "responseBody": {
+        "accepted": 2
+      },
+      "errors": [
+        {
+          "status": 400,
+          "code": "INVALID_BODY",
+          "when": "Bad JSON or empty events"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        }
+      ]
+    },
+    {
+      "group": "Realtime",
+      "method": "GET",
+      "path": "/v1/ws",
+      "auth": "bearer via ?access_token or header",
+      "summary": "Upgrade to the realtime WebSocket (see 'websocket' section).",
+      "pathParams": {},
+      "query": {
+        "access_token": "string – access JWT (preferred for clients that can't set headers); else Authorization: Bearer"
+      },
+      "requestBody": null,
+      "requestNotes": "Missing/invalid token → 401 with plain-text body ('missing access token' / 'invalid access token'), not the JSON error envelope. Successful upgrade = 101 Switching Protocols.",
+      "successStatus": 101,
+      "responseBody": null,
+      "errors": [
+        {
+          "status": 401,
+          "code": "(plain text)",
+          "when": "Missing or invalid access token"
+        },
+        {
+          "status": 429,
+          "code": "RATE_LIMITED",
+          "when": "Rate-limit rule exceeded (Retry-After header set)"
+        }
+      ]
+    }
+  ],
+  "websocket": {
+    "url": "wss://<host>/v1/ws?access_token=<accessToken>",
+    "auth": "Access JWT via ?access_token= query param, or Authorization: Bearer header. 401 plain text on failure.",
+    "frameFormat": "Every frame is JSON {\"type\": string, \"data\": object}. Server pings every 25 s (protocol-level ping); app can also send {type:'ping'}. Slow consumers are closed with policy-violation.",
+    "serverEvents": [
+      {
+        "type": "pong",
+        "example": {
+          "type": "pong",
+          "data": {}
+        }
+      },
+      {
+        "type": "message.new",
+        "example": {
+          "type": "message.new",
+          "data": {
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "message": {
+              "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+              "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+              "seq": 42,
+              "clientMsgId": "c-1734689700123",
+              "senderId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+              "type": "text",
+              "body": "Hey Meera! Your plane landed right on time 😄",
+              "forwarded": false,
+              "createdAt": "2026-12-20T10:15:00.123Z"
+            }
+          }
+        }
+      },
+      {
+        "type": "message.ack",
+        "example": {
+          "type": "message.ack",
+          "data": {
+            "client_msg_id": "c-1734689700123",
+            "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+            "seq": 42,
+            "created_at": "2026-12-20T10:15:00.123Z"
+          }
+        }
+      },
+      {
+        "type": "message.status",
+        "example": {
+          "type": "message.status",
+          "data": {
+            "chat_id": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "up_to_seq": 43,
+            "read_at": "2026-12-20T10:15:40Z"
+          }
+        },
+        "notes": "Delivery variant: {chat_id, message_id, delivered_at}"
+      },
+      {
+        "type": "message.reaction",
+        "example": {
+          "type": "message.reaction",
+          "data": {
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "messageId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+            "accountId": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+            "emoji": "❤️"
+          }
+        },
+        "notes": "emoji \"\" = removed"
+      },
+      {
+        "type": "message.edited",
+        "example": {
+          "type": "message.edited",
+          "data": {
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "message": {
+              "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+              "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+              "seq": 0,
+              "senderId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
+              "type": "text",
+              "body": "edited text",
+              "forwarded": false,
+              "editedAt": "2026-12-20T10:20:00Z",
+              "createdAt": "2026-12-20T10:15:00.123Z"
+            }
+          }
+        }
+      },
+      {
+        "type": "message.deleted",
+        "example": {
+          "type": "message.deleted",
+          "data": {
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "messageId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+            "deletedAt": "2026-12-20T10:21:00Z"
+          }
+        }
+      },
+      {
+        "type": "message.viewed",
+        "example": {
+          "type": "message.viewed",
+          "data": {
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "messageId": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+            "viewedAt": "2026-12-20T10:20:00Z"
+          }
+        }
+      },
+      {
+        "type": "typing",
+        "example": {
+          "type": "typing",
+          "data": {
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "userId": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+            "isTyping": true
+          }
+        }
+      },
+      {
+        "type": "chat.updated",
+        "example": {
+          "type": "chat.updated",
+          "data": {
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "pinnedAt": "2026-12-20T10:15:00.33Z"
+          }
+        }
+      },
+      {
+        "type": "chat.deleted",
+        "example": {
+          "type": "chat.deleted",
+          "data": {
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01"
+          }
+        }
+      },
+      {
+        "type": "presence.update",
+        "example": {
+          "type": "presence.update",
+          "data": {
+            "userId": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+            "online": true,
+            "lastActiveAt": "2026-12-20T10:15:00Z"
+          }
+        },
+        "notes": "Block/unblock variants send only {userId, online}"
+      },
+      {
+        "type": "status.updated",
+        "example": {
+          "type": "status.updated",
+          "data": {
+            "userId": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+            "hasStatus": true
+          }
+        }
+      },
+      {
+        "type": "block.updated",
+        "example": {
+          "type": "block.updated",
+          "data": {
+            "userId": "d4c3b2a1-6f5e-4d7c-8b9a-0e1f2a3b4c5d",
+            "blocked": true
+          }
+        }
+      },
+      {
+        "type": "plane.outbox.updated",
+        "example": {
+          "type": "plane.outbox.updated",
+          "data": {
+            "planeId": "5e1d2c3b-4a59-4687-b7c6-d5e4f3a2b1c0",
+            "state": "accepted",
+            "status": "accepted",
+            "hops": 2,
+            "rejections": 1,
+            "recipient": {
+              "id": "9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6",
+              "name": "Meera",
+              "avatarUrl": "https://pub-xxxx.r2.dev/avatars/9b2e4f60-1c3a-4d5e-8f70-a1b2c3d4e5f6/5c6d7e8f-9a0b-4c1d-8e2f-4a5b6c7d8e9f.jpg",
+              "location": "Mumbai, India",
+              "age": 24
+            },
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01"
+          }
+        },
+        "notes": "Sent to the plane SENDER on every state change (delivered, rejected→searching, accepted, expired)."
+      },
+      {
+        "type": "plane.inbox.updated",
+        "example": {
+          "type": "plane.inbox.updated",
+          "data": {
+            "planeId": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d"
+          }
+        },
+        "notes": "New delivery: {planeId}. Plane expired out of inbox: {planeId, reason:'expired'}"
+      },
+      {
+        "type": "planes.refilled",
+        "example": {
+          "type": "planes.refilled",
+          "data": {
+            "amount": 2
+          }
+        }
+      },
+      {
+        "type": "notification.new",
+        "example": {
+          "type": "notification.new",
+          "data": {
+            "id": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+            "kind": "plane-accepted",
+            "title": "Meera caught your plane",
+            "body": "Hi stranger! What's the best book you read this year?",
+            "fromName": "Meera",
+            "deepLink": "/chat/c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "createdAt": "2026-12-19T21:05:13Z",
+            "read": false
+          }
+        }
+      }
+    ],
+    "clientMessages": [
+      {
+        "type": "ping",
+        "example": {
+          "type": "ping",
+          "data": {}
+        },
+        "notes": "Server replies with pong"
+      },
+      {
+        "type": "app_state",
+        "example": {
+          "type": "app_state",
+          "data": {
+            "foreground": true,
+            "activeChatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01"
+          }
+        },
+        "notes": "Drives presence (online = app in foreground) and suppresses pushes for the open chat. activeChatId '' when no chat open."
+      },
+      {
+        "type": "typing",
+        "example": {
+          "type": "typing",
+          "data": {
+            "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
+            "isTyping": true
+          }
+        },
+        "notes": "Same as POST /v1/chats/{id}/typing (camelCase here)."
+      }
+    ]
+  }
+}
