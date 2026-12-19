@@ -136,14 +136,11 @@ func (s *Service) Edit(
 		return Message{}, err
 	}
 
-	msg := Message{
-		ID:        messageID,
-		ChatID:    chatID,
-		SenderID:  senderID,
-		Type:      TypeText,
-		Body:      &body,
-		EditedAt:  &now,
-		CreatedAt: createdAt,
+	// Return the whole message (seq, reactions, delivery status, reply…)
+	// so clients can replace their copy instead of merging a partial one.
+	msg, err := s.loadFullMessage(ctx, chatID, messageID)
+	if err != nil {
+		return Message{}, err
 	}
 	if s.hub != nil {
 		payload := map[string]any{"chatId": chatID.String(), "message": msg}
@@ -238,4 +235,47 @@ func (s *Service) Typing(ctx context.Context, accountID, chatID stdid.UUID, isTy
 		})
 	}
 	return nil
+}
+
+// loadFullMessage reads one message with its reactions and per-recipient
+// status, in the same shape ListMessages returns.
+func (s *Service) loadFullMessage(ctx context.Context, chatID, messageID stdid.UUID) (Message, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT
+			m.id, m.chat_id, m.seq, m.client_msg_id, m.sender_account_id, m.type, m.body, m.media,
+			m.reply_to_id::text, m.forwarded, m.view_once, m.viewed_at, m.edited_at, m.deleted_at, m.created_at,
+			COALESCE((
+				SELECT json_agg(json_build_object(
+					'accountId', r.account_id::text,
+					'emoji', r.emoji,
+					'createdAt', r.created_at
+				) ORDER BY r.created_at)
+				FROM chat_message_reactions r WHERE r.message_id = m.id
+			), '[]'::json) AS reactions,
+			COALESCE((
+				SELECT json_agg(json_build_object(
+					'accountId', st.account_id::text,
+					'deliveredAt', st.delivered_at,
+					'readAt', st.read_at
+				))
+				FROM chat_message_status st WHERE st.message_id = m.id
+			), '[]'::json) AS status
+		FROM chat_messages m
+		WHERE m.id = $1 AND m.chat_id = $2
+	`, messageID, chatID)
+	if err != nil {
+		return Message{}, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return Message{}, err
+		}
+		return Message{}, ErrMessageNotFound
+	}
+	msg, err := scanMessageFromRows(ctx, s, rows)
+	if err != nil {
+		return Message{}, err
+	}
+	return msg, rows.Err()
 }

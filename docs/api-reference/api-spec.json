@@ -2336,19 +2336,21 @@
       "requestBody": {
         "body": "Hey Meera! Your plane landed right on time 😄✈️"
       },
-      "requestNotes": "body required, ≤ 4000 bytes (trimmed). Only sender, only type text, only within 15 min of createdAt (else 403 FORBIDDEN 'Not allowed.'). Returned message is partial (no seq/reactions/status). Both members get message.edited {chatId, message}.",
+      "requestNotes": "body required, ≤ 4000 bytes (trimmed). Only sender, only type text, only within 15 min of createdAt (else 403 FORBIDDEN 'Not allowed.'). Returns the full updated message (seq, reactions, status), same shape as the messages list. Both members get message.edited {chatId, message}.",
       "successStatus": 200,
       "responseBody": {
         "message": {
           "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
           "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
-          "seq": 0,
+          "seq": 42,
+          "clientMsgId": "c-1734689700123",
           "senderId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
           "type": "text",
           "body": "Hey Meera! Your plane landed right on time 😄✈️",
           "forwarded": false,
-          "editedAt": "2026-12-20T10:20:00Z",
-          "createdAt": "2026-12-20T10:15:00.123Z"
+          "createdAt": "2026-12-20T10:15:00.123Z",
+          "replyToId": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+          "editedAt": "2026-12-20T10:20:00Z"
         }
       },
       "errors": [
@@ -2497,7 +2499,7 @@
         {
           "status": 404,
           "code": "NOT_FOUND",
-          "when": "User not found (message says 'Chat not found.')"
+          "when": "User not found (message \"User not found.\")"
         },
         {
           "status": 429,
@@ -3016,13 +3018,15 @@
             "message": {
               "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
               "chatId": "c7d8e9f0-1a2b-4c3d-9e4f-5a6b7c8d9e01",
-              "seq": 0,
+              "seq": 42,
+              "clientMsgId": "c-1734689700123",
               "senderId": "3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31",
               "type": "text",
               "body": "edited text",
               "forwarded": false,
-              "editedAt": "2026-12-20T10:20:00Z",
-              "createdAt": "2026-12-20T10:15:00.123Z"
+              "createdAt": "2026-12-20T10:15:00.123Z",
+              "replyToId": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+              "editedAt": "2026-12-20T10:20:00Z"
             }
           }
         }

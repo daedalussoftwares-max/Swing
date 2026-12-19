@@ -23,6 +23,7 @@ var (
 	ErrEditNotAllowed   = errors.New("edit not allowed")
 	ErrDeleteNotAllowed = errors.New("delete not allowed")
 	ErrBlocked          = errors.New("blocked")
+	ErrUserNotFound     = errors.New("user not found")
 )
 
 const maxMessageLen = 4000

@@ -534,6 +534,8 @@ func writeChatServiceError(w http.ResponseWriter, r *http.Request, op string, er
 		httpx.Error(w, r, http.StatusForbidden, "FORBIDDEN", "You can't access this chat.")
 	case errors.Is(err, chats.ErrNotFound):
 		httpx.Error(w, r, http.StatusNotFound, "NOT_FOUND", "Chat not found.")
+	case errors.Is(err, chats.ErrUserNotFound):
+		httpx.Error(w, r, http.StatusNotFound, "NOT_FOUND", "User not found.")
 	case errors.Is(err, chats.ErrMessageNotFound):
 		httpx.Error(w, r, http.StatusNotFound, "NOT_FOUND", "Message not found.")
 	case errors.Is(err, chats.ErrEmptyMessage):

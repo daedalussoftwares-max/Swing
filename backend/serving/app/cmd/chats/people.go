@@ -60,7 +60,7 @@ func (s *Service) PublicProfile(ctx context.Context, viewerID, userID stdid.UUID
 		&p.IsFriend, &chatID, &p.BlockedByMe,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return PublicProfile{}, ErrNotFound
+		return PublicProfile{}, ErrUserNotFound
 	}
 	if err != nil {
 		return PublicProfile{}, err
