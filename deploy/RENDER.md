@@ -11,7 +11,7 @@ Phone app ──HTTPS──▶ Render (free web service, builds from GitHub)
         ┌───────────────┼──────────────────┬────────────┐
         ▼               ▼                  ▼            ▼
    Neon Postgres   Cloudflare R2      Firebase FCM   Brevo SMTP
-   (prod, Mumbai)  (photos)           (push)         (reset email)
+   (Singapore)     (photos)           (push)         (reset email)
 
 UptimeRobot ──every 5 min──▶ /health   (keeps the free server awake)
 ```
@@ -59,9 +59,9 @@ Secrets are **never** pushed. They go into Render as a "Secret File" (step 5).
 ## 1. Production database — Neon (10 min, no card)
 
 1. console.neon.tech → **New Project** → name `swing-prod`,
-   region **AWS Asia Pacific (Mumbai) ap-south-1**, latest Postgres.
+   region **AWS Asia Pacific (Singapore) ap-southeast-1** — same city as the Render server, so DB calls are fast. (Neon has no Mumbai region.) Latest Postgres.
 2. **Connect** → turn **Connection pooling ON** → copy the string. It looks like
-   `postgresql://…@ep-xxxx-pooler.ap-south-1.aws.neon.tech/neondb?sslmode=require`.
+   `postgresql://…@ep-xxxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`.
 3. Do **not** reuse the dev database. Tables are created automatically on the
    first start (migrations run on boot).
 

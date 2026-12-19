@@ -3,8 +3,8 @@
 # Every value here must be a NEW production value — not the dev ones.
 
 database:
-  # Neon prod project (region AWS Mumbai), "Connection string" → pooled.
-  url: "postgresql://USER:PASSWORD@ep-xxxx-pooler.ap-south-1.aws.neon.tech/neondb?sslmode=require"
+  # Neon prod project (region AWS Singapore, same as the server), "Connection string" → pooled.
+  url: "postgresql://USER:PASSWORD@ep-xxxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
 
 auth:
   # openssl rand -hex 32
