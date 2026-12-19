@@ -29,6 +29,7 @@ var (
 	ErrInvalidToken       = errors.New("invalid refresh token")
 	ErrNothingToUpdate    = errors.New("nothing to update")
 	ErrInvalidInput       = errors.New("invalid input")
+	ErrUnderage           = errors.New("must be 18 or older")
 )
 
 type Service struct {
@@ -370,6 +371,9 @@ func (s *Service) UpdateProfile(ctx context.Context, accountID stdid.UUID, patch
 		d, err := time.Parse("2006-01-02", strings.TrimSpace(*patch.Dob))
 		if err != nil {
 			return MeUser{}, ErrInvalidInput
+		}
+		if err := ValidateDob(d, time.Now()); err != nil {
+			return MeUser{}, err
 		}
 		_, err = tx.ExecContext(ctx, `
 			UPDATE profiles SET dob = $2, updated_at = NOW() WHERE account_id = $1

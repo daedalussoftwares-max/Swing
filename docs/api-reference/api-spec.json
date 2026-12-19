@@ -128,6 +128,16 @@
         "code": "GOOGLE_NOT_CONFIGURED",
         "status": 503,
         "meaning": "Google sign-in not configured"
+      },
+      {
+        "code": "UNDERAGE",
+        "status": 400,
+        "meaning": "Date of birth is under 18"
+      },
+      {
+        "code": "TRY_AGAIN",
+        "status": 503,
+        "meaning": "Temporary failure (e.g. media cleanup on account delete); retry"
       }
     ]
   },
@@ -195,6 +205,20 @@
         "status": "healthy",
         "cv": "1.4.0"
       },
+      "errors": []
+    },
+    {
+      "group": "System",
+      "method": "GET",
+      "path": "/privacy",
+      "auth": "none",
+      "summary": "Privacy Policy page (HTML). Also /terms, /delete-account, /child-safety.",
+      "pathParams": {},
+      "query": {},
+      "requestBody": null,
+      "requestNotes": "Public HTML pages for Play Store and in-app links; cached 1h. Source: app/pkg/legal.",
+      "successStatus": 200,
+      "responseBody": null,
       "errors": []
     },
     {
@@ -686,7 +710,7 @@
         "avatarUrl": "https://pub-xxxx.r2.dev/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg",
         "profileComplete": true
       },
-      "requestNotes": "All fields optional, but at least one required (else 400 INVALID_BODY 'Nothing to update'). Unknown fields ignored. username: see username rules. name ≤ 50 chars, bio ≤ 500, city ≤ 80, country ≤ 60. dob 'YYYY-MM-DD'. gender ∈ {M, F, NB}. interests: comma-separated, ≤ 500 chars, ≤ 20 raw tags, stored lowercase/deduped, max 8 kept. avatarUrl: '' removes photo, otherwise must be <publicBase>/avatars/<yourAccountId>/<file> (from POST /v1/me/avatar/upload-url); the photo is re-encoded to strip EXIF/location.",
+      "requestNotes": "All fields optional, but at least one required (else 400 INVALID_BODY 'Nothing to update'). Unknown fields ignored. username: see username rules. name ≤ 50 chars, bio ≤ 500, city ≤ 80, country ≤ 60. dob 'YYYY-MM-DD'. gender ∈ {M, F, NB}. interests: comma-separated, ≤ 500 chars, ≤ 20 raw tags, stored lowercase/deduped, max 8 kept. avatarUrl: '' removes photo, otherwise must be <publicBase>/avatars/<yourAccountId>/<file> (from POST /v1/me/avatar/upload-url); the photo is re-encoded to strip EXIF/location. dob must be YYYY-MM-DD and at least 18 years ago (else 400 UNDERAGE 'You must be 18 or older to use Swing.'); future or >120 years → 400 INVALID_INPUT.",
       "successStatus": 200,
       "responseBody": {
         "user": {
@@ -752,6 +776,11 @@
           "status": 500,
           "code": "INTERNAL",
           "when": "Unexpected server/DB error"
+        },
+        {
+          "status": 400,
+          "code": "UNDERAGE",
+          "when": "dob is less than 18 years ago"
         }
       ]
     },
@@ -818,7 +847,7 @@
       "pathParams": {},
       "query": {},
       "requestBody": null,
-      "requestNotes": "",
+      "requestNotes": " Deletes the account's R2 media first (avatars/, status/, chat/ uploads and partner uploads into its chats); if R2 fails the account is kept → 503 TRY_AGAIN.",
       "successStatus": 204,
       "responseBody": null,
       "errors": [
@@ -841,6 +870,11 @@
           "status": 500,
           "code": "INTERNAL",
           "when": "Unexpected server/DB error"
+        },
+        {
+          "status": 503,
+          "code": "TRY_AGAIN",
+          "when": "Media cleanup in R2 failed; account not deleted, retry later"
         }
       ]
     },

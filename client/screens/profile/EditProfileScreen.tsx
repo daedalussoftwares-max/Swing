@@ -49,6 +49,7 @@ import { COUNTRIES, withFlag } from '@/lib/countries';
 import { authUserToLocalPatch } from '@/lib/profile-from-auth';
 import { isUsernameAvailable } from '@/lib/usernames';
 import { type LocalUser, useUserSettings } from '@/lib/user-settings-context';
+import { MIN_AGE } from '@/lib/age';
 
 export default function EditProfileScreen() {
   const scheme = useColorScheme() ?? 'light';
@@ -558,10 +559,10 @@ function defaultDob(): Date {
   return d;
 }
 
-/** Maximum DOB allowed: today minus 13 years (matches Swing's age policy). */
+/** Latest DOB allowed: today minus 18 years (Swing is 18+; the server checks too). */
 function minDob(): Date {
   const d = new Date();
-  d.setFullYear(d.getFullYear() - 13);
+  d.setFullYear(d.getFullYear() - MIN_AGE);
   return d;
 }
 

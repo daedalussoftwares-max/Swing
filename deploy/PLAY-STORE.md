@@ -151,5 +151,5 @@ After 14 days: Dashboard → **Apply for production** → answer the questions
 (how you tested, feedback, what changed). Review takes up to ~7 days.
 
 Before going public also do: never-sleeping server (Render paid or VPS), R2
-private bucket, Brevo email, JWT secret rotated, dummy users removed, 18+ check
-on date of birth (see `TODO.md`).
+private bucket, Brevo email, JWT secret rotated, dummy users removed (see
+`TODO.md`).

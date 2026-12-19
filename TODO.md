@@ -45,7 +45,7 @@ Setup the team has to do by hand (code is already in the repo).
 - [ ] App content forms + store listing (answers in the guide)
 - [ ] First AAB → Closed testing; add SHA-1s to Firebase / Google Cloud
 - [ ] 12+ testers for 14 days → apply for production
-- [ ] **18+ on date of birth**: profile setup still allows 13+ (`ProfileSetupScreen.tsx`); server doesn't check age. Terms/policy say 18+.
+- [x] **18+ on date of birth**: app date picker stops at 18; server rejects younger DOB with `UNDERAGE` (400). Existing accounts with a younger DOB are not touched.
 - [ ] Dummy users (365 in prod) — decided: keep for testing, remove before public launch
 - [ ] Rotate JWT secret before giving the app to testers
 

@@ -7,7 +7,7 @@
  *   • Username (required, unique, Reddit-style)
  *       - Live availability check against the mock username registry
  *       - "Suggest a username" button rolls a friendly random one
- *   • Date of birth (required, min 13 yrs)
+ *   • Date of birth (required, 18+ — server rejects younger)
  *   • Gender (Male / Female / Non-binary, required)
  *
  * On "Let's fly" we:
@@ -51,6 +51,7 @@ import { Colors, Radii, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { humanizeAuthError, useAuth } from '@/lib/auth-context';
 import { isLocalImageUri } from '@/lib/upload-media';
+import { MIN_AGE } from '@/lib/age';
 import { authUserToLocalPatch } from '@/lib/profile-from-auth';
 import { useUserSettings } from '@/lib/user-settings-context';
 import {
@@ -626,7 +627,7 @@ function defaultDob(): Date {
 
 function minDob(): Date {
   const d = new Date();
-  d.setFullYear(d.getFullYear() - 13);
+  d.setFullYear(d.getFullYear() - MIN_AGE);
   return d;
 }
 

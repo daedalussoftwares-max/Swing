@@ -17,6 +17,7 @@ const BY_CODE: Record<string, string> = {
   NETWORK:
     'Cannot reach the server. Check your connection and API URL.',
   INTERNAL: 'Something went wrong. Please try again later.',
+  UNDERAGE: 'You must be 18 or older to use Swing.',
   TRY_AGAIN: "Couldn't finish that right now. Please try again in a minute.",
   UNKNOWN: 'Something went wrong. Please try again later.',
   USERNAME_TAKEN: 'That username is already taken.',
