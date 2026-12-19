@@ -2,8 +2,9 @@ package auth
 
 import "time"
 
-// MinAge is the youngest a Swing user may be (Terms + Play target audience).
-const MinAge = 18
+// MinAge is the youngest a Swing user may be (Terms: 13+, under 18 with a
+// parent's permission; under 13 would fall under Play's Families policy).
+const MinAge = 13
 
 // maxAge rejects obviously wrong dates of birth (e.g. year typos).
 const maxAge = 120

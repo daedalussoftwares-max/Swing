@@ -7,7 +7,7 @@ import { LEGAL_URLS, openLegalPage } from '@/lib/legal-links';
 import { Ionicons } from '@/lib/native/vector-icons';
 
 /**
- * "I'm 18+ and agree to the Terms and Privacy Policy" checkbox shown on
+ * "I'm 13+ and agree to the Terms and Privacy Policy" checkbox shown on
  * sign-up. Play requires apps with user-generated content to get users to
  * accept the terms before they can post. The links open the hosted pages.
  */
@@ -27,7 +27,7 @@ export function TermsConsent({
         hitSlop={10}
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
-        accessibilityLabel="I am 18 or older and agree to the Terms of Service and Privacy Policy"
+        accessibilityLabel="I am 13 or older and agree to the Terms of Service and Privacy Policy"
         style={styles.box}
       >
         <Ionicons
@@ -38,7 +38,7 @@ export function TermsConsent({
       </Pressable>
       <ThemedText style={[styles.text, { color: c.textMuted }]}>
         <ThemedText style={[styles.text, { color: c.textMuted }]} onPress={() => onChange(!checked)}>
-          I&apos;m 18 or older and agree to the{' '}
+          I&apos;m 13 or older and agree to the{' '}
         </ThemedText>
         <ThemedText
           style={[styles.text, styles.link, { color: c.tint }]}
@@ -67,7 +67,7 @@ export function TermsNotice() {
   const c = Colors[scheme];
   return (
     <ThemedText style={[styles.notice, { color: c.textSubtle }]}>
-      By continuing you confirm you&apos;re 18+ and agree to our{' '}
+      By continuing you confirm you&apos;re 13+ and agree to our{' '}
       <ThemedText
         style={[styles.notice, styles.link, { color: c.textMuted }]}
         onPress={() => void openLegalPage(LEGAL_URLS.terms)}

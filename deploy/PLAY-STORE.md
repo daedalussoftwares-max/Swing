@@ -58,7 +58,7 @@ All apps → **Create app**: name `Swing`, language English (India) or (US),
 | App access | **All or some functionality is restricted** → add a test account: email + password of a normal account with a finished profile, and a note: "Sign in with email. Planes refill every 24h." Create a fresh account for this; don't use your own. |
 | Ads | **No** |
 | Content rating | Category **Social / Communication**. Users can interact/communicate: **Yes**. Shares location with other users: **No** (only used for matching). User-generated content: **Yes**, with in-app report + block. Expect a teen/mature rating — fine. |
-| Target audience | **18 and over** only. |
+| Target audience | **13–15, 16–17 and 18+** (not under 13 — that would put the app under the Families policy). "Could the app unintentionally appeal to children?" → **No**. With teens included, expect a stricter review of chat/UGC safety. |
 | News app | No |
 | Data safety | see table below |
 | Government / Financial / Health | No |
@@ -95,7 +95,7 @@ If anything above changes in the code (new SDK, new data), update this form.
 - App name: `Swing` (max 30)
 - Short description (max 80), e.g. *Fold a note into a paper plane and send it to someone new.*
 - Full description (max 4000): what planes are, accept → chat, stories,
-  safety (report/block, 18+), no ads.
+  safety (report/block, 13+), no ads.
 - App icon 512×512 PNG, feature graphic 1024×500, 2–8 phone screenshots
   (from the real app, no fake users visible).
 - Category: **Social**. Contact email: daedalussoftwares@gmail.com.

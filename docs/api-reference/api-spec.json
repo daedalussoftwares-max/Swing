@@ -132,7 +132,7 @@
       {
         "code": "UNDERAGE",
         "status": 400,
-        "meaning": "Date of birth is under 18"
+        "meaning": "Date of birth is under 13"
       },
       {
         "code": "TRY_AGAIN",
@@ -710,7 +710,7 @@
         "avatarUrl": "https://pub-xxxx.r2.dev/avatars/3f6c1a2e-8b4d-4e7a-9c11-5a2b7d9e0f31/4b5c6d7e-8f90-4a1b-9c2d-3e4f5a6b7c8d.jpg",
         "profileComplete": true
       },
-      "requestNotes": "All fields optional, but at least one required (else 400 INVALID_BODY 'Nothing to update'). Unknown fields ignored. username: see username rules. name ≤ 50 chars, bio ≤ 500, city ≤ 80, country ≤ 60. dob 'YYYY-MM-DD'. gender ∈ {M, F, NB}. interests: comma-separated, ≤ 500 chars, ≤ 20 raw tags, stored lowercase/deduped, max 8 kept. avatarUrl: '' removes photo, otherwise must be <publicBase>/avatars/<yourAccountId>/<file> (from POST /v1/me/avatar/upload-url); the photo is re-encoded to strip EXIF/location. dob must be YYYY-MM-DD and at least 18 years ago (else 400 UNDERAGE 'You must be 18 or older to use Swing.'); future or >120 years → 400 INVALID_INPUT.",
+      "requestNotes": "All fields optional, but at least one required (else 400 INVALID_BODY 'Nothing to update'). Unknown fields ignored. username: see username rules. name ≤ 50 chars, bio ≤ 500, city ≤ 80, country ≤ 60. dob 'YYYY-MM-DD'. gender ∈ {M, F, NB}. interests: comma-separated, ≤ 500 chars, ≤ 20 raw tags, stored lowercase/deduped, max 8 kept. avatarUrl: '' removes photo, otherwise must be <publicBase>/avatars/<yourAccountId>/<file> (from POST /v1/me/avatar/upload-url); the photo is re-encoded to strip EXIF/location. dob must be YYYY-MM-DD and at least 13 years ago (else 400 UNDERAGE 'You must be 13 or older to use Swing.'); future or >120 years → 400 INVALID_INPUT.",
       "successStatus": 200,
       "responseBody": {
         "user": {
@@ -780,7 +780,7 @@
         {
           "status": 400,
           "code": "UNDERAGE",
-          "when": "dob is less than 18 years ago"
+          "when": "dob is less than 13 years ago"
         }
       ]
     },

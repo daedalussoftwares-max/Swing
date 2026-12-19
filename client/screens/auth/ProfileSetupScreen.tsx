@@ -7,7 +7,7 @@
  *   • Username (required, unique, Reddit-style)
  *       - Live availability check against the mock username registry
  *       - "Suggest a username" button rolls a friendly random one
- *   • Date of birth (required, 18+ — server rejects younger)
+ *   • Date of birth (required, 13+ — server rejects younger)
  *   • Gender (Male / Female / Non-binary, required)
  *
  * On "Let's fly" we:

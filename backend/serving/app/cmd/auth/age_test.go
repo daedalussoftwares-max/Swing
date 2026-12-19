@@ -19,13 +19,14 @@ func TestValidateDob(t *testing.T) {
 		dob  string
 		want error
 	}{
-		{"2008-12-20", nil},         // 18 today
-		{"2008-12-21", ErrUnderage}, // 18 tomorrow
-		{"2013-06-01", ErrUnderage}, // 13
+		{"2013-12-20", nil},         // 13 today
+		{"2013-12-21", ErrUnderage}, // 13 tomorrow
+		{"2016-06-01", ErrUnderage}, // 10
+		{"2008-12-21", nil},         // 17
 		{"1990-01-15", nil},
 		{"2027-01-01", ErrInvalidInput}, // future
 		{"1890-01-01", ErrInvalidInput}, // > 120
-		{"2008-02-29", nil},             // leap-day birthday, 18 by now
+		{"2012-02-29", nil},             // leap-day birthday, 14 by now
 	}
 	for _, c := range cases {
 		if got := ValidateDob(d(c.dob), now); !errors.Is(got, c.want) && !(got == nil && c.want == nil) {

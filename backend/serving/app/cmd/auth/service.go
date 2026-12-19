@@ -29,7 +29,7 @@ var (
 	ErrInvalidToken       = errors.New("invalid refresh token")
 	ErrNothingToUpdate    = errors.New("nothing to update")
 	ErrInvalidInput       = errors.New("invalid input")
-	ErrUnderage           = errors.New("must be 18 or older")
+	ErrUnderage           = errors.New("must be 13 or older")
 )
 
 type Service struct {

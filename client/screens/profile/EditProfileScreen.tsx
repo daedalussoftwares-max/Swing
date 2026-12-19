@@ -559,7 +559,7 @@ function defaultDob(): Date {
   return d;
 }
 
-/** Latest DOB allowed: today minus 18 years (Swing is 18+; the server checks too). */
+/** Latest DOB allowed: today minus MIN_AGE (13) years; the server checks too. */
 function minDob(): Date {
   const d = new Date();
   d.setFullYear(d.getFullYear() - MIN_AGE);

@@ -31,7 +31,7 @@ func writeServiceError(w http.ResponseWriter, r *http.Request, op string, err er
 	case errors.Is(err, auth.ErrUsernameInvalid):
 		httpx.Error(w, r, http.StatusBadRequest, "USERNAME_INVALID", "Choose a valid username (3–20 chars, lowercase letters, numbers, underscores).")
 	case errors.Is(err, auth.ErrUnderage):
-		httpx.Error(w, r, http.StatusBadRequest, "UNDERAGE", "You must be 18 or older to use Swing.")
+		httpx.Error(w, r, http.StatusBadRequest, "UNDERAGE", "You must be 13 or older to use Swing.")
 	case errors.Is(err, auth.ErrInvalidInput):
 		httpx.Error(w, r, http.StatusBadRequest, "INVALID_INPUT", "Please check your input and try again.")
 	case errors.Is(err, auth.ErrNothingToUpdate):

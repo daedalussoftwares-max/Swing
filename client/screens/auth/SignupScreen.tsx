@@ -93,7 +93,7 @@ export default function SignupScreen() {
   const handleGoogle = async () => {
     setError(null);
     if (!agreed) {
-      setError("Please confirm you're 18 or older and agree to the Terms to continue.");
+      setError("Please confirm you're 13 or older and agree to the Terms to continue.");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
     }

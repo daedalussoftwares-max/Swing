@@ -38,14 +38,15 @@ Setup the team has to do by hand (code is already in the repo).
 - [x] Legal pages on the backend: `/privacy`, `/terms`, `/delete-account`, `/child-safety`
 - [x] Account delete also deletes the user's R2 media (avatars, chat, stories)
 - [x] Settings links open the real pages; support email = daedalussoftwares@gmail.com
-- [x] Sign-up: "I'm 18+ and agree to Terms & Privacy" checkbox; sign-in notice
+- [x] Sign-up: "I'm 13+ and agree to Terms & Privacy" checkbox; sign-in notice
 - [x] Release manifest: no SYSTEM_ALERT_WINDOW, HTTPS only (debug keeps http)
 - [ ] Upload keystore + backup (`docs/RELEASE-SIGNING.md`)
 - [ ] Play Console account (Personal, ~$25 — check payment method) + ID verification
 - [ ] App content forms + store listing (answers in the guide)
 - [ ] First AAB → Closed testing; add SHA-1s to Firebase / Google Cloud
 - [ ] 12+ testers for 14 days → apply for production
-- [x] **18+ on date of birth**: app date picker stops at 18; server rejects younger DOB with `UNDERAGE` (400). Existing accounts with a younger DOB are not touched.
+- [x] **Minimum age 13** (decided 2026-12-20, was 18): date picker stops at 13; server rejects younger DOB with `UNDERAGE` (400). Under 18 = parent/guardian permission (Terms).
+- [ ] **Teen safety (13–17)**: planes/chats don't separate minors from adults yet — decide before closed testing (see chat 2026-12-20).
 - [ ] Dummy users (365 in prod) — decided: keep for testing, remove before public launch
 - [ ] Rotate JWT secret before giving the app to testers
 
